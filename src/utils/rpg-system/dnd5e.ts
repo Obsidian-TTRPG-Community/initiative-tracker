@@ -28,7 +28,7 @@ const XP_THRESHOLDS_PER_LEVEL: {
     20: { daily: 40000, easy: 2800, medium: 5700, hard: 8500, deadly: 12700 }
 };
 
-const XP_PER_CR: Record<string, number> = {
+export const XP_PER_CR: Record<string, number> = {
     "0": 0,
     "0.125": 25,
     "1/8": 25,
@@ -88,13 +88,13 @@ export class Dnd5eRpgSystem extends RpgSystem {
         const xp = getFromCreatureOrBestiary(
             this.plugin,
             creature,
-            (c) => c?.xp ?? 0
+            (c) => c?.xp
         );
-        if (xp) return xp;
+        if (xp != null) return xp;
         const cr = getFromCreatureOrBestiary(
             this.plugin,
             creature,
-            (c) => c?.cr ?? "0"
+            (c) => c?.cr
         );
         return XP_PER_CR[cr] ?? 0;
     }
@@ -106,7 +106,7 @@ export class Dnd5eRpgSystem extends RpgSystem {
         const cr = getFromCreatureOrBestiary(
             this.plugin,
             creature,
-            (c) => c?.cr ?? 0
+            (c) => c?.cr
         );
         return [`${crToString(cr)} CR`];
     }

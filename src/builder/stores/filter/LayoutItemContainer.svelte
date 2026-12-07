@@ -1,8 +1,7 @@
 <script lang="ts">
-    import { ExtraButtonComponent, setIcon } from "obsidian";
+    import { ExtraButtonComponent, setIcon, type App } from "obsidian";
     import {
         type BuiltFilterStore,
-        type Filter,
         FilterType
     } from "src/builder/stores/filter/filter";
     import { createEventDispatcher, getContext } from "svelte";
@@ -14,13 +13,14 @@
     }>();
 
     const filterStore = getContext<BuiltFilterStore>("filterStore");
+    const ownerApp = getContext<App>("initiative-tracker-modal-app");
     const { filters } = filterStore;
 
     export let id: string;
 
-    let filter = $filters.get(id).filter;
+    $: filter = $filters.get(id)?.filter;
     const getIcon = (node: HTMLElement) => {
-        switch (filter.type) {
+        switch (filter?.type) {
             case FilterType.Range:
                 return setIcon(node, "sliders-horizontal");
             case FilterType.Search:
@@ -33,7 +33,8 @@
         new ExtraButtonComponent(node).setIcon("pencil");
     };
     const handleEdit = () => {
-        const modal = new EditFilterModal(filter);
+        if (!filter) return;
+        const modal = new EditFilterModal(ownerApp, filter);
 
         modal.onClose = () => {
             if (modal.canceled) return;
@@ -54,6 +55,7 @@
 </script>
 
 <div class="filter-container">
+    {#if filter}
     <div class="filter">
         <div class="name-container">
             <div class="icon" use:getIcon />
@@ -79,6 +81,10 @@
         <div use:edit class="icon" on:click={() => handleEdit()} />
         <div use:trash class="icon" on:click={() => dispatch("deleted", id)} />
     </div>
+    {:else}
+        <span>Missing filter</span>
+        <button type="button" on:click={() => dispatch("deleted", id)}>Remove</button>
+    {/if}
 </div>
 
 <style scoped>

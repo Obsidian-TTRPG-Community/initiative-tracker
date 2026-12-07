@@ -42,7 +42,7 @@
 
     const openModal = async (header?: TableHeaderState) => {
         const modal = new EditModal(app);
-        modal.header = header ?? TableHeader.defaultState;
+        modal.header = header ? { ...header } : TableHeader.defaultState;
         if (header) modal.editing = true;
         modal.open();
         return new Promise<TableHeaderState | void>((resolve) => {
@@ -56,16 +56,8 @@
         });
     };
 
-    const icon = (type: SortFunctions) => {
-        switch (type) {
-            case SortFunctions.LOCAL_COMPARE:
-                return SORT_STRING;
-            case SortFunctions.CONVERT_FRACTION:
-                return SORT_NUMBER;
-            case SortFunctions.CUSTOM:
-                return "function-square";
-        }
-    };
+    const icon = (type: SortFunctions) =>
+        type === SortFunctions.CONVERT_FRACTION ? SORT_NUMBER : SORT_STRING;
 
     const headerSettingName = (node: HTMLElement) => {
         new Setting(node)
@@ -98,15 +90,9 @@
                 })
             )
             .addExtraButton((b) => {
-                b.setIcon("edit").onClick(async () => {
+                b.setIcon("edit").setTooltip("Edit column").onClick(async () => {
                     const state = await openModal(header);
-                    if (
-                        state &&
-                        state.text?.length &&
-                        state.field?.length &&
-                        (state.type != SortFunctions.CUSTOM ||
-                            state?.func?.length)
-                    ) {
+                    if (state) {
                         items.splice(
                             items.findIndex((i) => i.id == id),
                             1,
@@ -117,7 +103,7 @@
                 });
             })
             .addExtraButton((b) =>
-                b.setIcon("trash").onClick(() => {
+                b.setIcon("trash").setTooltip("Remove column").onClick(() => {
                     items = items.filter((i) => i.id != id);
                 })
             );
@@ -126,12 +112,7 @@
         new Setting(node).setName("Add Header").addExtraButton((b) =>
             b.setIcon("plus-circle").onClick(async () => {
                 const state = await openModal();
-                if (
-                    state &&
-                    state.text?.length &&
-                    state.field?.length &&
-                    (state.type != SortFunctions.CUSTOM || state?.func?.length)
-                ) {
+                if (state) {
                     items.push({
                         id: getId(),
                         header: state

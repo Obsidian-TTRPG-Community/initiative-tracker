@@ -1,11 +1,13 @@
 export interface CreatureState extends HomebrewCreature {
     status: string[];
+    autoUnconsciousName?: string;
     enabled: boolean;
     currentMaxHP: number;
     currentHP: number;
     tempHP: number;
     currentAC: number | string;
     initiative: number;
+    manualOrder?: number;
     static: boolean;
     player: boolean;
     xp: number;
@@ -14,7 +16,7 @@ export interface CreatureState extends HomebrewCreature {
 }
 export interface SRDMonster {
     name: string;
-    ac: number;
+    ac: number | string;
     hp: number;
     hit_dice?: string;
     cr: string | number;
@@ -24,7 +26,12 @@ export interface SRDMonster {
     bestiary?: boolean;
     player?: boolean;
 
-    [key: string]: any;
+    level?: string | number;
+    xp?: number;
+    stats?: number[];
+    traits?: unknown;
+
+    [key: string]: unknown;
 }
 export interface HomebrewCreature {
     name?: string;
@@ -32,14 +39,17 @@ export interface HomebrewCreature {
     hp?: number;
     ac?: number | string;
     stats?: number[];
+    traits?: unknown;
     source?: string | string[];
     cr?: number | string;
     modifier?: number | number[];
     note?: string;
     path?: string;
-    level?: number;
+    level?: number | string;
     player?: boolean;
     marker?: string;
+    builderPlaceholder?: boolean;
+    baseColor?: string;
     id?: string;
     xp?: number;
     hidden?: boolean;
@@ -57,11 +67,4 @@ export type Condition = {
     hasAmount?: boolean;
     startingAmount?: number;
     amount?: number;
-} & (
-    | {
-          hasAmount: true;
-          startingAmount: number;
-          amount: number;
-      }
-    | {}
-);
+};

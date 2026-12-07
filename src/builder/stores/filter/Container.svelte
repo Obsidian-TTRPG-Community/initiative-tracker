@@ -1,17 +1,17 @@
 <script lang="ts">
-    import { createEventDispatcher, setContext } from "svelte/internal";
+    import { createEventDispatcher, onDestroy, setContext } from "svelte";
     import {
         type BuiltFilterStore,
         DEFAULT_NEW_FILTER,
-        type Filter,
         type FilterLayout
     } from "./filter";
     import Filters from "./Filters.svelte";
-    import { ButtonComponent, Setting } from "obsidian";
+    import { ButtonComponent, Setting, type App } from "obsidian";
     import copy from "fast-copy";
     import { getId } from "src/utils/creature";
 
     export let filterStore: BuiltFilterStore;
+    export let ownerApp: App;
     const { layout, filters } = filterStore;
     const dispatch = createEventDispatcher<{
         cancel: null;
@@ -19,13 +19,14 @@
     }>();
 
     setContext<BuiltFilterStore>("filterStore", filterStore);
+    setContext<App>("initiative-tracker-modal-app", ownerApp);
 
     $: copied = copy($layout);
     $: dispatch("update", copied);
 
-    filters.subscribe(() => {
+    onDestroy(filters.subscribe(() => {
         if (copied) copied = [...copied];
-    });
+    }));
 
     const reset = (node: HTMLElement) => {
         new Setting(node)

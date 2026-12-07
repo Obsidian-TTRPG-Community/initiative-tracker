@@ -5,7 +5,7 @@
     import { tracker } from "src/tracker/stores/tracker";
     import { START_ENCOUNTER } from "src/utils";
     import { Creature } from "src/utils/creature";
-    import type { StackRoller } from "@javalent/dice-roller";
+    import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
 
     export let creatures: Map<Creature, number | string>;
@@ -15,7 +15,7 @@
     export let rollHP: boolean = plugin.data.rollHP;
 
     const creatureMap: Map<Creature, number> = new Map();
-    const rollerMap: Map<Creature, StackRoller> = new Map();
+    const rollerMap: Map<Creature, DiceRollerStack> = new Map();
 
     for (let [creature, count] of creatures) {
         let number: number = Number(count);

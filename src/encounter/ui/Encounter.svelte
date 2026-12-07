@@ -8,7 +8,7 @@
     import type { CreatureState } from "src/types/creatures";
     import CreatureComponent from "./Creature.svelte";
     import { setContext } from "svelte";
-    import type { StackRoller } from "@javalent/dice-roller";
+    import type { DiceRollerStack } from "src/types/dice-roller";
 
     export let plugin: InitiativeTracker;
 
@@ -18,6 +18,7 @@
     export let creatures: Map<Creature, number | string> = new Map();
     export let players: string[];
     export let party: string = null;
+    export let useSavedRoster = false;
 
     export let hide: string[] = [];
 
@@ -26,7 +27,7 @@
     export let playerLevels: number[];
 
     let creatureMap: Map<Creature, number> = new Map();
-    const rollerMap: Map<Creature, StackRoller> = new Map();
+    const rollerMap: Map<Creature, DiceRollerStack> = new Map();
     const rpgSystem = getRpgSystem(plugin);
 
     for (let [creature, count] of creatures) {
@@ -92,7 +93,7 @@
             roll: true,
             rollHP,
             newLog: true
-        });
+        }, { useSavedRoster });
         plugin.app.workspace.revealLeaf(view.leaf);
     };
 

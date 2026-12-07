@@ -36,6 +36,7 @@ export interface InitiativeTrackerData {
     hpOverflow: string;
     additiveTemp: boolean;
     autoStatus: boolean;
+    autoRemoveUnconscious: boolean;
     warnedAboutImports: boolean;
     logging: boolean;
     logFolder: string;
@@ -45,6 +46,10 @@ export interface InitiativeTrackerData {
     rollHP: boolean;
     builder: BuilderState;
     descending: boolean;
+    dragEnabled: boolean;
+    showBaseColorColumn: boolean;
+    showPlayerViewColours: boolean;
+    recentBaseColours: string[];
     version: number[];
 
     rollPlayerInitiatives: RollPlayerInitiativeBehavior;

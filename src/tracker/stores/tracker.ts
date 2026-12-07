@@ -1,18 +1,17 @@
-import { Creature, getId } from "src/utils/creature";
+import { Creature, getId, parsePlayerLevel, playerIdentity } from "src/utils/creature";
 import type InitiativeTracker from "../../main";
 import {
     derived,
     get,
     type Updater,
-    type Writable,
     writable
 } from "svelte/store";
-import { equivalent } from "../../encounter";
-import { Events, Platform, TFile } from "obsidian";
+import { sharesInitiative } from "src/utils/shared-initiative";
+import { Notice, Platform, TFile, type Workspace } from "obsidian";
 import type { UpdateLogMessage } from "src/logger/logger.types";
 import type { Condition } from "src/types/creatures";
 import type { InitiativeTrackerData } from "src/settings/settings.types";
-import type { InitiativeViewState } from "../view.types";
+import { validateEncounterState, type InitiativeViewState } from "../view.types";
 import {
     OVERFLOW_TYPE,
     RESOLVE_TIES,
@@ -20,16 +19,13 @@ import {
     getRpgSystem
 } from "src/utils";
 import type Logger from "../../logger/logger";
-import type {
-    DifficultyLevel,
-    DifficultyThreshold
-} from "src/utils/rpg-system";
-import type { StackRoller } from "@javalent/dice-roller";
+import { isValidHpMultiplier } from "src/utils/hp-multiplier";
 
 type HPUpdate = {
     saved: boolean;
     resist: boolean;
-    customMod: "2" | "1";
+    customMod: number | string;
+    amount?: string;
 };
 type CreatureUpdate = {
     hp?: number;
@@ -38,6 +34,7 @@ type CreatureUpdate = {
     initiative?: number;
     name?: string;
     marker?: string;
+    baseColor?: string | null;
     temp?: number;
     max?: number;
     status?: Condition[];
@@ -50,10 +47,20 @@ type CreatureUpdate = {
 };
 type CreatureUpdates = { creature: Creature; change: CreatureUpdate };
 const modifier = Platform.isMacOS ? "Meta" : "Control";
+
+function reportLogFailure(error: unknown) {
+    console.error("Initiative Tracker could not open the combat log.", error);
+    new Notice("Could not open the combat log. The battle is available in the tracker.");
+}
+
 function createTracker() {
+    let ownerWorkspace: Workspace;
     const creatures = writable<Creature[]>([]);
     const updating = writable<Map<Creature, HPUpdate>>(new Map());
     const updateTarget = writable<"ac" | "hp">();
+    const quickHealth = writable<{ creature: Creature; anchor: HTMLElement } | null>(null);
+    const updateSession = writable<{ focusConditions: boolean } | null>(null);
+    const dragEnabled = writable<boolean>(false);
     const { subscribe, set, update } = creatures;
 
     const $logFile = writable<TFile | null>();
@@ -68,14 +75,15 @@ function createTracker() {
             if (!_logger?.logging) {
                 _logger
                     ?.new({
-                        name: get($name)!,
+                        name: get($name),
                         players: current_order.filter((c) => c.player),
                         creatures: current_order.filter((c) => !c.player),
                         round: get($round)
                     })
                     .then(() => {
                         $logFile.set(_logger.getFile());
-                    });
+                    })
+                    .catch(reportLogFailure);
             } else {
                 _logger?.log(`Combat re-started`);
             }
@@ -98,24 +106,16 @@ function createTracker() {
     });
     let _settings: InitiativeTrackerData | null;
     
-    const condensed = derived(creatures, (values) => {
-        if (_settings?.condense) {
-            values.forEach((creature, _, arr) => {
-                const equiv = arr.filter((c) => equivalent(c, creature));
-                const initiatives = equiv.map((i) => i.initiative);
-                const initiative =
-                    initiatives[Math.floor(Math.random() * initiatives.length)];
-                equiv.forEach((eq) => {
-                    if (eq.static) return;
-                    eq.initiative = initiative;
-                });
-            });
-        }
-        return values;
-    });
-
     let current_order: Creature[] = [];
-    const ordered = derived([condensed, data], ([values, data]) => {
+    const tieBreakers = new WeakMap<Creature, number>();
+    const tieBreaker = (creature: Creature) => {
+        const prior = tieBreakers.get(creature);
+        if (prior !== undefined) return prior;
+        const value = Math.random();
+        tieBreakers.set(creature, value);
+        return value;
+    };
+    const ordered = derived([creatures, data], ([values, data]) => {
         const sort = [...values];
         sort.sort((a, b) => {
             /* Order creatures in this order:
@@ -140,16 +140,13 @@ function createTracker() {
             
             switch (_settings.resolveTies) {
                 case RESOLVE_TIES.random:
-                    return Math.random() < 0.5 ? 1 : -1;
+                    return tieBreaker(a) - tieBreaker(b);
                 case RESOLVE_TIES.playerFirst:
+                    return Number(Boolean(b.player)) - Number(Boolean(a.player));
                 case RESOLVE_TIES.npcFirst:
-                    const aPlayer = a.player ? 1 : 0;
-                    const bPlayer = b.player ? 1 : 0;
-                    if (_settings.resolveTies == RESOLVE_TIES.playerFirst) {
-                        return bPlayer - aPlayer
-                    } else {
-                        return aPlayer - bPlayer
-                    }
+                    return Number(Boolean(a.player)) - Number(Boolean(b.player));
+                default:
+                    return 0;
             }
             
         });
@@ -168,7 +165,7 @@ function createTracker() {
         ...updates: CreatureUpdates[]
     ) => {
         for (const { creature, change } of updates) {
-            if (change.initiative) {
+            if (Number.isFinite(change.initiative)) {
                 creature.initiative = Number(change.initiative);
                 logNewInitiative(creature);
             }
@@ -211,13 +208,10 @@ function createTracker() {
                             break;
                     }
                 }
+                const previousHP = creature.hp;
                 creature.hp += change.hp;
-                if (_settings.autoStatus && creature.hp <= 0) {
-                    const unc = _settings.statuses.find(
-                        (s) => s.id == _settings.unconsciousId
-                    );
-                    if (unc) creature.addCondition(unc);
-                }
+                creature.syncUnconscious(previousHP, _settings.autoStatus, _settings.autoRemoveUnconscious,
+                    _settings.statuses.find(s => s.id === _settings.unconsciousId));
             }
             if (change.max) {
                 creature.current_max = Math.max(
@@ -257,6 +251,9 @@ function createTracker() {
             if (change.marker) {
                 creature.marker = change.marker;
             }
+            if ("baseColor" in change) {
+                creature.baseColor = change.baseColor ?? undefined;
+            }
             if (change.status?.length) {
                 for (const status of change.status) {
                     creature.addCondition(status);
@@ -295,10 +292,15 @@ function createTracker() {
         });
 
     const getEncounterState = (): InitiativeViewState => {
+        const active = get($state);
         return {
-            creatures: get(creatures).map((c) => c.toJSON()),
-            state: get($state),
-            name: get($name)!,
+            creatures: (active ? get(ordered) : get(creatures)).map((creature, index) => {
+                const row = creature.toJSON();
+                if (active) row.manualOrder = index;
+                return row;
+            }),
+            state: active,
+            name: get($name),
             round: get($round),
             logFile: _logger?.getLogFile() ?? null,
             rollHP: false
@@ -306,7 +308,7 @@ function createTracker() {
     };
 
     const trySave = () => {
-        app.workspace.trigger(
+        ownerWorkspace?.trigger(
             "initiative-tracker:save-state",
             getEncounterState()
         );
@@ -343,8 +345,10 @@ function createTracker() {
         plugin: InitiativeTracker,
         creatures: Creature[]
     ): Creature[] {
+        const rolled: Creature[] = [];
         for (let creature of creatures) {
-            if (creature.static && creature.initiative) continue;
+            tieBreakers.delete(creature);
+            if (creature.static && Number.isFinite(creature.initiative)) continue;
             creature.active = false;
             if (
                 creature.player &&
@@ -359,9 +363,9 @@ function createTracker() {
             ) {
                 creature.initiative = 0;
             } else {
-                creature.initiative = plugin.getInitiativeValue(
-                    creature.modifier
-                );
+                const shared = plugin.data.condense && rolled.find(other => sharesInitiative(other, creature));
+                creature.initiative = shared ? shared.initiative : plugin.getInitiativeValue(creature.modifier);
+                rolled.push(creature);
             }
             creature.manualOrder = null;
         }
@@ -373,9 +377,11 @@ function createTracker() {
         set,
 
         data,
-        setData: (settings: InitiativeTrackerData) => {
-            data.set(settings);
+        setData: (settings: InitiativeTrackerData, workspace?: Workspace) => {
+            if (workspace) ownerWorkspace = workspace;
             _settings = settings;
+            data.set(settings);
+            dragEnabled.set(settings.dragEnabled ?? false);
         },
 
         getLogger: () => _logger,
@@ -386,6 +392,36 @@ function createTracker() {
 
         updating,
         updateTarget,
+        quickHealth,
+        updateSession,
+        openQuickHealth: (creature: Creature, anchor: HTMLElement) => {
+            updating.set(new Map());
+            updateTarget.set(null);
+            updateSession.set(null);
+            quickHealth.set({ creature, anchor });
+        },
+        openEffect: (creature: Creature, focusConditions = false, target: "hp" | "ac" = "hp") => {
+            quickHealth.set(null);
+            updating.set(new Map([[creature, { saved: false, resist: false, customMod: "1" }]]));
+            updateTarget.set(target);
+            updateSession.set({ focusConditions });
+        },
+        applyQuickHealth: (amount: number, heal = false) => {
+            const session = get(quickHealth);
+            if (!session || !get(creatures).includes(session.creature) ||
+                !Number.isSafeInteger(amount) || amount <= 0) return false;
+            const { creature } = session;
+            const hp = heal ? amount : -amount;
+            quickHealth.set(null);
+            _logger?.logUpdate([{
+                name: creature.getName(), hp, temp: false, max: false,
+                status: null, remove_status: null, saved: false,
+                unc: creature.hp <= 0, ac: null, ac_add: false
+            }]);
+            updateCreatures({ creature, change: { hp } });
+            return true;
+        },
+        dragEnabled,
         updateCreatures,
         updateCreatureByName: (name: string, change: CreatureUpdate) =>
             updateAndSave((creatures) => {
@@ -465,7 +501,7 @@ function createTracker() {
                                 typeof status == "object" &&
                                 status.name?.length
                             ) {
-                                creature.addCondition(status as Condition);
+                                creature.addCondition(status);
                             }
                         }
                     }
@@ -478,15 +514,15 @@ function createTracker() {
             creatures.filter((c) => c.player)
         ),
 
-        setUpdate: (creature: Creature, evt: MouseEvent) =>
+        setUpdate: (creature: Creature, evt?: MouseEvent) =>
             updating.update((creatures) => {
                 if (creatures.has(creature)) {
                     creatures.delete(creature);
                 } else {
                     creatures.set(creature, {
-                        saved: evt.getModifierState("Shift"),
-                        resist: evt.getModifierState(modifier),
-                        customMod: evt.getModifierState("Alt") ? "2" : "1"
+                        saved: evt?.getModifierState("Shift") ?? false,
+                        resist: evt?.getModifierState(modifier) ?? false,
+                        customMod: evt?.getModifierState("Alt") ? "2" : "1"
                     });
                 }
                 return creatures;
@@ -495,18 +531,23 @@ function createTracker() {
             toAddString: string,
             statuses: Condition[],
             ac: string,
-            removeStatuses: Condition[] = []
+            removeStatuses: Condition[] = [],
+            healing = false
         ) =>
             updating.update((updatingCreatures) => {
+                if ([...updatingCreatures.values()].some((entry) => !isValidHpMultiplier(entry.customMod))) {
+                    return updatingCreatures;
+                }
                 const messages: UpdateLogMessage[] = [];
                 const updates: CreatureUpdates[] = [];
 
                 updatingCreatures.forEach((entry, creature) => {
-                    const roundHalf = !toAddString.includes(".");
+                    const targetAmount = healing && entry.amount?.trim() ? `-${entry.amount}` : toAddString;
+                    const roundHalf = !targetAmount.includes(".");
                     const change: CreatureUpdate = {};
                     const modifier =
-                        (entry.saved ? 0.5 : 1) *
-                        (entry.resist ? 0.5 : 1) *
+                        (entry.saved && !healing ? 0.5 : 1) *
+                        (entry.resist && !healing ? 0.5 : 1) *
                         Number(entry.customMod);
                     const name = [creature.name];
                     if (creature.number > 0) {
@@ -525,18 +566,18 @@ function createTracker() {
                         ac_add: false
                     };
 
-                    if (toAddString.charAt(0) == "t") {
-                        let toAdd = Number(toAddString.slice(1));
+                    if (targetAmount.charAt(0) == "t") {
+                        let toAdd = Number(targetAmount.slice(1));
                         message.hp = toAdd;
                         message.temp = true;
                         change.temp = toAdd;
                     } else {
-                        const maxHpDamage = toAddString.charAt(0) === "m";
-                        let toAdd = Number(toAddString.slice(+maxHpDamage));
+                        const maxHpDamage = targetAmount.charAt(0) === "m";
+                        let toAdd = Number(targetAmount.slice(+maxHpDamage));
                         toAdd =
                             -1 *
                             Math.sign(toAdd) *
-                            Math.max(Math.abs(toAdd) * modifier, 1);
+                            (modifier === 0 ? 0 : Math.max(Math.abs(toAdd) * modifier, 1));
                         toAdd = roundHalf ? Math.trunc(toAdd) : toAdd;
                         message.hp = toAdd;
                         if (maxHpDamage) {
@@ -550,14 +591,16 @@ function createTracker() {
                     }
                     if (statuses.length) {
                         message.status = statuses.map((s) => s.name);
-                        if (!entry.saved) {
+                        if (!entry.saved || healing) {
                             change.status = statuses;
                         } else {
                             message.saved = true;
                         }
                     }
                     if (removeStatuses.length) {
-                        change.remove_status = removeStatuses;
+                        message.remove_status = removeStatuses.map(s => s.name);
+                        change.remove_status = [...creature.status].filter(s =>
+                            removeStatuses.some(selected => selected.name === s.name));
                     }
                     if (ac) {
                         if (ac.charAt(0) == "+" || ac.charAt(0) == "-") {
@@ -600,10 +643,18 @@ function createTracker() {
         party: $party,
         setParty: (party: string, plugin: InitiativeTracker) =>
             updateAndSave((creatures) => {
-                const players = plugin.getPlayersForParty(party);
+                const currentPlayers = new Map(creatures.filter((creature) => creature.player)
+                    .map((creature) => [playerIdentity(creature), creature]));
+                const players = plugin.getPlayersForParty(party).map((creature) => currentPlayers.get(playerIdentity(creature)) ?? creature);
+                const next = [...creatures.filter((creature) => !creature.player), ...players];
+                if (get($state) && next.length && !next.some((creature) => creature.active)) {
+                    const activeIndex = current_order.findIndex((creature) => creature.active);
+                    const remainingTurns = [...current_order.slice(activeIndex + 1), ...current_order.slice(0, Math.max(0, activeIndex))];
+                    const successor = remainingTurns.find((creature) => next.includes(creature) && creature.enabled) ?? next.find((creature) => creature.enabled);
+                    if (successor) successor.active = true;
+                }
                 $party.set(party);
-                creatures = [...creatures.filter((c) => !c.player), ...players];
-                return creatures;
+                return next;
             }),
 
         state: $state,
@@ -719,7 +770,7 @@ function createTracker() {
                 } else {
                     for (const creature of items) {
                         const existing = current_order.find((c) =>
-                            equivalent(c, creature)
+                            c !== creature && sharesInitiative(c, creature)
                         );
                         if (existing) {
                             creature.initiative = existing.initiative;
@@ -736,6 +787,13 @@ function createTracker() {
                 setNumbers(creatures);
                 return creatures;
             }),
+        addPrepared: (plugin: InitiativeTracker, rollHP: boolean, ...items: Creature[]) => updateAndSave((creatures) => {
+            if (plugin.canUseDiceRoller && rollHP) setCreatureHP(items, plugin, true);
+            items.forEach(c => { c.active = false; });
+            creatures.push(...items);
+            setNumbers(creatures);
+            return creatures;
+        }),
         remove: (...items: Creature[]) =>
             updateAndSave((creatures) => {
                 creatures = creatures.filter((m) => !items.includes(m));
@@ -760,80 +818,65 @@ function createTracker() {
                 rollIntiative(plugin, creatures);
                 return creatures;
             }),
-        new: (plugin: InitiativeTracker, state?: InitiativeViewState) =>
-            updateAndSave((creatures) => {
-                $round.set(state?.round ?? 1);
-                $state.set(state?.state ?? false);
-                $name.set(state?.name ?? null);
+        new: (plugin: InitiativeTracker, state?: InitiativeViewState, { useSavedRoster = false, persist = true } = {}) => {
+            if (state !== undefined) validateEncounterState(state);
 
-                if (!state?.creatures) {
-                    /**
-                     * New encounter button was clicked, only maintain the players.
-                     */
-                    creatures = creatures.filter((c) => c.player);
+            const existingPlayers = get(creatures).filter((creature) => creature.player);
+            let next = existingPlayers;
+            let party = get($party);
+            if (state) {
+                const roster = new Map<string, Creature>();
+                next = state.creatures.flatMap((saved) => {
+                    if (!saved.player) return [Creature.fromJSON(saved, plugin)];
+                    const key = playerIdentity(saved);
+                    if (roster.has(key)) return [];
+                    const existing = useSavedRoster ? undefined : existingPlayers.find((player) => playerIdentity(player) === key);
+                    const restored = existing ?? Creature.fromJSON(saved, plugin);
+                    roster.set(key, restored);
+                    return [restored];
+                });
+                if (useSavedRoster) {
+                    const matchingParty = plugin.data.parties.find((entry) =>
+                        entry.players.length === roster.size && entry.players.every((name) => roster.has(playerIdentity({ name })))
+                    );
+                    party = matchingParty?.name ?? null;
                 } else {
-                    /**
-                     * Encounter is being started. Keep any pre-existing players that are incoming.
-                     */
-                    const tempCreatureArray: Creature[] = [];
-
-                    const party = get($party);
-                    const players = new Map(
-                        [
-                            ...(party ? plugin.getPlayersForParty(party) : []),
-                            ...creatures.filter((p) => p.player)
-                        ].map((c) => [c.id, c])
-                    ).values();
-                    for (const creature of state.creatures) {
-                        /* const ; */
-                        let existingPlayer: Creature | null = null;
-                        if (
-                            creature.player &&
-                            (existingPlayer = creatures.find(
-                                (c) => c.player && c.id === creature.id
-                            )) &&
-                            existingPlayer != null
-                        ) {
-                            tempCreatureArray.push(existingPlayer);
-                        } else {
-                            tempCreatureArray.push(
-                                Creature.fromJSON(creature, plugin)
-                            );
-                        }
+                    for (const player of [...existingPlayers, ...(party ? plugin.getPlayersForParty(party) : [])]) {
+                        const key = playerIdentity(player);
+                        if (roster.has(key)) continue;
+                        roster.set(key, player);
+                        next.push(player);
                     }
-                    for (const player of players) {
-                        if (
-                            !tempCreatureArray.find(
-                                (p) => p.player && p.id == player.id
-                            )
-                        ) {
-                            tempCreatureArray.push(player);
-                        }
-                    }
-                    creatures = tempCreatureArray;
                 }
-                if (!state || state?.roll) {
-                    rollIntiative(plugin, creatures);
-                }
-                setNumbers(creatures);
-                if (
-                    plugin.canUseDiceRoller &&
-                    (state?.rollHP ?? plugin.data.rollHP)
-                ) {
-                    setCreatureHP(creatures, plugin);
-                }
+            }
+            if (!state || (!state.state && state.roll)) rollIntiative(plugin, next);
+            if (plugin.canUseDiceRoller && !state?.state && (state?.rollHP ?? plugin.data.rollHP)) {
+                setCreatureHP(next, plugin);
+            }
+            setNumbers(next);
 
-                if (state?.logFile) {
-                    _logger?.new(state.logFile).then(() => {
-                        $logFile.set(_logger.getFile());
-                    });
+            quickHealth.set(null);
+            updating.set(new Map());
+            updateTarget.set(null);
+            updateSession.set(null);
+            $round.set(state?.round ?? 1);
+            $state.set(state?.state ?? false);
+            $name.set(state?.name ?? null);
+            $party.set(party);
+            set(next);
+
+            if (_logger) {
+                const logger = _logger;
+                $logFile.set(null);
+                logger.reset();
+                if (state?.logFile && !state.newLog) {
+                    logger.new(state.logFile)
+                        .then(() => $logFile.set(logger.getFile()))
+                        .catch(reportLogFailure);
                 }
-                if ((!state && _logger) || state?.newLog) {
-                    _logger.logging = false;
-                    $logFile.set(null);
-                }
-                return creatures;
-            }),
+            }
+            if (persist) trySave();
+        },
         reset: () =>
             updateAndSave((creatures) => {
                 for (let creature of creatures) {
@@ -841,6 +884,7 @@ function createTracker() {
                     creature.hp = creature.current_max = creature.max;
                     creature.enabled = true;
                     creature.status.clear();
+                    creature.autoUnconsciousName = undefined;
                 }
                 _logger?.log("Encounter HP & Statuses reset");
                 return creatures;
@@ -924,21 +968,16 @@ function createTracker() {
                 for (const creature of values) {
                     if (!creature.enabled) continue;
                     if (creature.friendly) continue;
-                    if (creature.player && creature.level) {
-                        players.push(creature.level);
+                    if (creature.player) {
+                        const level = parsePlayerLevel(creature.level);
+                        if (level !== undefined) players.push(level);
                         continue;
                     }
-                    const stats = {
-                        name: creature.name,
-                        display: creature.display,
-                        ac: creature.ac,
-                        hp: creature.hp,
-                        modifier: creature.modifier,
-                        xp: creature.xp,
-                        hidden: creature.hidden
-                    };
+                    // Group by inputs used by the difficulty calculators, not combat presentation.
                     const existing = [...creatureMap].find(([c]) =>
-                        equivalent(c, stats)
+                        c.name === creature.name && c.xp === creature.xp
+                        && c.cr === creature.cr && c.level === creature.level
+                        && JSON.stringify(c.creature?.traits) === JSON.stringify(creature.creature?.traits)
                     );
                     if (!existing) {
                         creatureMap.set(creature, 1);
@@ -971,397 +1010,5 @@ function setCreatureHP(
         let roller = plugin.getRoller(creature.hit_dice);
         if (!roller) continue;
         creature.hp = creature.max = creature.current_max = roller.rollSync();
-    }
-}
-
-/* export const tracker = new Tracker(); */
-//TODO
-class Tracker {
-    #bus = new Events();
-
-    #data: InitiativeTrackerData;
-    #initiativeCallback: (modifier: number) => number;
-    #initialized = false;
-    /**
-     * Initialize the tracker. The main plugin should be
-     * the only thing to call this.
-     */
-    public initialize(
-        data: InitiativeTrackerData,
-        logger: Logger,
-        initiativeCallback: (modifier: number) => number
-    ) {
-        this.#data = data;
-        this.#initiativeCallback = initiativeCallback;
-        this.#logger = logger;
-        this.#initialized = true;
-        this.#bus.trigger("initialized");
-    }
-    async isInitialized(): Promise<void> {
-        return new Promise((resolve) => {
-            if (this.#initialized) resolve();
-            this.#bus.on("initialized", () => resolve());
-        });
-    }
-
-    /** All creatures in the encounter. Includes players. */
-    #creatures = writable<Creature[]>([]);
-    /** All creatures, ordered by initiative. */
-    ordered = derived(this.#creatures, (values) => {
-        const sort = [...values];
-        sort.sort((a, b) => {
-            return this.#data.descending
-                ? b.initiative - a.initiative
-                : a.initiative - b.initiative;
-        });
-        this.#current_order = sort;
-        return sort;
-    });
-    /** Static, non-store list. Populated during the order store update. */
-    #current_order: Creature[] = [];
-    /** Just players. */
-    #players = derived(this.#creatures, (creatures) =>
-        creatures.filter((c) => c.player)
-    );
-    /** Just combatants. */
-    #combatants = derived(this.#creatures, (creatures) =>
-        creatures.filter((c) => !c.player)
-    );
-    /** Enemies. */
-    #enemies = derived(this.#combatants, (combatants) =>
-        combatants.filter((c) => !c.friendly)
-    );
-    /** Allies */
-    #allies = derived(this.#combatants, (combatants) =>
-        combatants.filter((c) => c.friendly)
-    );
-
-    /** Encounter state. */
-    round = writable(1);
-    active = writable(false);
-    getState() {
-        return get(this.active);
-    }
-    setState(state: boolean) {
-        this.active.set(state);
-        if (state) {
-            if (!this.#logger.logging) {
-                this.#logger.new({
-                    name: get(this.name)!,
-                    players: this.#current_order.filter((c) => c.player),
-                    creatures: this.#current_order.filter((c) => !c.player),
-                    round: get(this.round)
-                });
-            } else {
-                this.tryLog(`Combat re-started`);
-            }
-        } else {
-            this.tryLog("Combat stopped");
-        }
-        this.#updateAndSave((creatures) => {
-            if (creatures.length && !creatures.find((c) => c.active)) {
-                this.#current_order[0].active = true;
-            }
-            return creatures;
-        });
-    }
-    name = writable<string | null>();
-    party = writable<string | null>();
-    getEncounterState(): InitiativeViewState {
-        return {
-            creatures: get(this.#creatures).map((c) => c.toJSON()),
-            state: get(this.active),
-            name: get(this.name)!,
-            round: get(this.round),
-            logFile: this.#logger?.getLogFile() ?? null,
-            rollHP: false
-        };
-    }
-    /**
-     * The svelte store contract.
-     * Expose the creature store, so this class can be
-     * used directly as the creature store in svelte files.
-     */
-    subscribe = this.#creatures.subscribe;
-    set = this.#creatures.set;
-    update = this.#creatures.update;
-    #updateAndSave(updater: Updater<Creature[]>) {
-        this.update(updater);
-        app.workspace.trigger(
-            "initiative-tracker:save-state",
-            this.getEncounterState()
-        );
-    }
-
-    new(state: InitiativeViewState) {}
-    add(roll: boolean = this.#data.rollHP, ...items: Creature[]) {}
-    remove(...items: Creature[]) {}
-
-    /**
-     * Logging
-     */
-    #logger: Logger;
-    tryLog(...msg: string[]) {
-        if (this.#logger) {
-            this.#logger.log(...msg);
-        }
-    }
-
-    /** Creature updates */
-    updating = writable<Map<Creature, HPUpdate>>(new Map());
-    updateTarget = writable<"ac" | "hp">();
-    updateCreatures(...updates: CreatureUpdates[]) {
-        this.#updateAndSave((creatures) => {
-            return this.performCreatureUpdate(creatures, ...updates);
-        });
-    }
-    performCreatureUpdate(
-        creatures: Creature[],
-        ...updates: CreatureUpdates[]
-    ) {
-        for (const { creature, change } of updates) {
-            if (change.initiative) {
-                creature.initiative = Number(change.initiative);
-                this.tryLog(
-                    `${creature.getName()} initiative changed to ${
-                        creature.initiative
-                    }`
-                );
-            }
-            if (change.name) {
-                creature.name = change.name;
-                creature.number = 0;
-            }
-            if (change.hp) {
-                // Reduce temp HP first
-                change.hp = Number(change.hp);
-                if (change.hp < 0 && creature.temp > 0) {
-                    const remaining = creature.temp + change.hp;
-                    creature.temp = Math.max(0, remaining);
-                    change.hp = Math.min(0, remaining);
-                }
-                // Clamp HP at 0 if clamp is enabled in settings
-                if (this.#data.clamp && creature.hp + change.hp < 0) {
-                    change.hp = -creature.hp;
-                }
-                // Handle overflow healing according to settings
-                if (
-                    change.hp > 0 &&
-                    change.hp + creature.hp > creature.current_max
-                ) {
-                    switch (this.#data.hpOverflow) {
-                        case OVERFLOW_TYPE.ignore:
-                            change.hp = Math.max(
-                                creature.current_max - creature.hp,
-                                0
-                            );
-                            break;
-                        case OVERFLOW_TYPE.temp:
-                            // Gives temp a value, such that it will be set later
-                            change.temp =
-                                change.hp -
-                                Math.min(creature.current_max - creature.hp, 0);
-                            change.hp -= change.temp;
-                            break;
-                        case OVERFLOW_TYPE.current:
-                            break;
-                    }
-                }
-                creature.hp += change.hp;
-                if (this.#data.autoStatus && creature.hp <= 0) {
-                    const unc = this.#data.statuses.find(
-                        (s) => s.id == this.#data.unconsciousId
-                    );
-                    if (unc) creature.addCondition(unc);
-                }
-            }
-            if (change.max) {
-                creature.current_max = Math.max(
-                    0,
-                    creature.current_max + change.max
-                );
-                if (
-                    creature.hp >= creature.current_max &&
-                    this.#data.hpOverflow !== OVERFLOW_TYPE.current
-                ) {
-                    creature.hp = creature.current_max;
-                }
-            }
-            if (change.set_hp) {
-                creature.hp = change.set_hp;
-            }
-            if (change.set_max_hp) {
-                creature.current_max = creature.max = change.set_max_hp;
-            }
-            if (change.ac) {
-                creature.current_ac = creature.ac = change.ac;
-            }
-            if (change.temp) {
-                let baseline = 0;
-                if (this.#data.additiveTemp) {
-                    baseline = creature.temp;
-                }
-                if (change.temp > 0) {
-                    creature.temp = Math.max(
-                        creature.temp,
-                        baseline + change.temp
-                    );
-                } else {
-                    creature.temp = Math.max(0, creature.temp + change.temp);
-                }
-            }
-            if (change.marker) {
-                creature.marker = change.marker;
-            }
-            if (change.status?.length) {
-                for (const status of change.status) {
-                    creature.addCondition(status);
-                }
-            }
-            if (change.remove_status?.length) {
-                for (const status of change.remove_status) {
-                    creature.removeCondition(status);
-                    this.tryLog(
-                        `${creature.name} relieved of status ${status.name}`
-                    );
-                }
-            }
-            if ("hidden" in change) {
-                creature.hidden = change.hidden!;
-                this.tryLog(
-                    `${creature.getName()} ${
-                        creature.hidden ? "hidden" : "revealed"
-                    }`
-                );
-            }
-            if ("enabled" in change) {
-                creature.enabled = change.enabled!;
-                this.tryLog(
-                    `${creature.getName()} ${
-                        creature.enabled ? "enabled" : "disabled"
-                    }`
-                );
-            }
-            if (!creatures.includes(creature)) {
-                creatures.push(creature);
-            }
-        }
-        return creatures;
-    }
-    setUpdate(creature: Creature, evt: MouseEvent) {
-        this.updating.update((creatures) => {
-            if (creatures.has(creature)) {
-                creatures.delete(creature);
-            } else {
-                creatures.set(creature, {
-                    saved: evt.getModifierState("Shift"),
-                    resist: evt.getModifierState(modifier),
-                    customMod: evt.getModifierState("Alt") ? "2" : "1"
-                });
-            }
-            return creatures;
-        });
-    }
-    doUpdate(
-        toAddString: string,
-        statuses: Condition[],
-        ac: string,
-        removeStatuses: Condition[]
-    ) {
-        this.updating.update((updatingCreatures) => {
-            const messages: UpdateLogMessage[] = [];
-            const updates: CreatureUpdates[] = [];
-
-            updatingCreatures.forEach((entry, creature) => {
-                const roundHalf = !toAddString.includes(".");
-                const change: CreatureUpdate = {};
-                const modifier =
-                    (entry.saved ? 0.5 : 1) *
-                    (entry.resist ? 0.5 : 1) *
-                    Number(entry.customMod);
-                const name = [creature.name];
-                if (creature.number > 0) {
-                    name.push(`${creature.number}`);
-                }
-                const message: UpdateLogMessage = {
-                    name: name.join(" "),
-                    hp: null,
-                    temp: false,
-                    max: false,
-                    status: null,
-                    remove_status: null,
-                    saved: false,
-                    unc: false,
-                    ac: null,
-                    ac_add: false
-                };
-
-                if (toAddString.charAt(0) == "t") {
-                    let toAdd = Number(toAddString.slice(1));
-                    message.hp = toAdd;
-                    message.temp = true;
-                    change.temp = toAdd;
-                } else {
-                    const maxHpDamage = toAddString.charAt(0) === "m";
-                    let toAdd = Number(toAddString.slice(+maxHpDamage));
-                    toAdd =
-                        -1 *
-                        Math.sign(toAdd) *
-                        Math.max(Math.abs(toAdd) * modifier, 1);
-                    toAdd = roundHalf ? Math.trunc(toAdd) : toAdd;
-                    message.hp = toAdd;
-                    if (maxHpDamage) {
-                        message.max = true;
-                        change.max = toAdd;
-                    }
-                    change.hp = toAdd;
-                    if (creature.hp <= 0) {
-                        message.unc = true;
-                    }
-                }
-                if (statuses.length) {
-                    message.status = statuses.map((s) => s.name);
-                    if (!entry.saved) {
-                        change.status = statuses;
-                    } else {
-                        message.saved = true;
-                    }
-                }
-                if (removeStatuses.length) {
-                    message.remove_status = removeStatuses.map((s) => s.name);
-                    change.remove_status = removeStatuses;
-                }
-                if (ac) {
-                    if (ac.charAt(0) == "+" || ac.charAt(0) == "-") {
-                        const current_ac = parseInt(
-                            String(creature.current_ac)
-                        );
-                        if (isNaN(current_ac)) {
-                            creature.current_ac = creature.current_ac + ac;
-                        } else {
-                            creature.current_ac = current_ac + parseInt(ac);
-                        }
-                        message.ac_add = true;
-                    } else {
-                        creature.current_ac = ac.slice(
-                            Number(ac.charAt(0) == "\\")
-                        );
-                    }
-                    message.ac = ac.slice(Number(ac.charAt(0) == "\\"));
-                }
-                messages.push(message);
-                updates.push({ creature, change });
-            });
-            this.#logger?.logUpdate(messages);
-            this.updateCreatures(...updates);
-            updatingCreatures.clear();
-            return updatingCreatures;
-        });
-    }
-    clearUpdate() {
-        this.updating.update((updates) => {
-            updates.clear();
-            return updates;
-        });
     }
 }

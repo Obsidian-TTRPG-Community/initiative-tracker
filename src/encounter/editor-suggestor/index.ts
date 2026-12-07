@@ -18,17 +18,10 @@ enum SuggestContext {
     None
 }
 
-interface ParsedEncounter {
-    name?: string;
-    players?: string[];
-    party?: string;
-    rollHP?: boolean;
-    creatures?: Array<{ [key: number]: string } | string>;
-}
-
 export class EncounterSuggester extends EditorSuggest<string> {
     _context: SuggestContext = SuggestContext.None;
-    _encounter: ParsedEncounter = {};
+    private encounterKeys = new Set<string>();
+    private encounterPlayers: string[] = [];
     constructor(public plugin: InitiativeTracker) {
         super(plugin.app);
     }
@@ -42,7 +35,7 @@ export class EncounterSuggester extends EditorSuggest<string> {
             }
             case SuggestContext.Players:
                 suggestions = [...this.plugin.players.keys()].filter(
-                    (p) => !this._encounter.players?.includes(p)
+                    (p) => !this.encounterPlayers.includes(p)
                 );
                 break;
             case SuggestContext.Creatures:
@@ -51,7 +44,7 @@ export class EncounterSuggester extends EditorSuggest<string> {
             case SuggestContext.Party:
                 suggestions = [
                     "false",
-                    ...this.plugin.data.parties?.map((p) => p.name)
+                    ...(this.plugin.data.parties ?? []).map((p) => p.name)
                 ];
                 break;
             case SuggestContext.RollHP:
@@ -64,7 +57,7 @@ export class EncounterSuggester extends EditorSuggest<string> {
                     "party",
                     "rollHP",
                     "name"
-                ].filter((k) => !(k in this._encounter));
+                ].filter((k) => !this.encounterKeys.has(k));
                 break;
         }
         return suggestions.filter(
@@ -151,6 +144,8 @@ export class EncounterSuggester extends EditorSuggest<string> {
         if (!inEncounter) return null;
 
         /** get all the keys in the encounter block */
+        this.encounterKeys.clear();
+        this.encounterPlayers = [];
         try {
             let doc = editor.getValue().split("\n");
             // just remove the current line to prevent yaml parsing issues
@@ -160,18 +155,23 @@ export class EncounterSuggester extends EditorSuggest<string> {
             if (end < 0) end = doc.length;
 
             //parse as yaml so we can use this state later, e.g. to get already loaded players
-            this._encounter = parseYaml(doc.slice(0, end).join("\n"));
-        } catch (e) {
-            this._encounter = {};
+            const parsed: unknown = parseYaml(doc.slice(0, end).join("\n"));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                this.encounterKeys = new Set(Object.keys(parsed));
+                if ("players" in parsed && Array.isArray(parsed.players)) {
+                    this.encounterPlayers = parsed.players.filter((name: unknown): name is string => typeof name === "string");
+                }
+            }
+        } catch {
+            // Suggestions still work while a partially entered value is invalid YAML.
         }
-        if (!this._encounter) this._encounter = {};
 
         const line = editor.getLine(cursor.line);
         //don't suggest anything for name
         if (/^name/.test(line)) return null;
         if (/^rollHP:/.test(line)) {
             this._context = SuggestContext.RollHP;
-            const [_, query] = line.match(/^rollHP:\s?(.*)$/);
+            const [, query] = line.match(/^rollHP:\s?(.*)$/);
             if (query === "true" || query === "false") return null;
             return {
                 end: cursor,
@@ -184,8 +184,8 @@ export class EncounterSuggester extends EditorSuggest<string> {
         }
         if (/^party:/.test(line)) {
             this._context = SuggestContext.Party;
-            const [_, query] = line.match(/^party:\s?(.*)$/);
-            if (this.plugin.data.parties.find((p) => p.name === query))
+            const [, query] = line.match(/^party:\s?(.*)$/);
+            if (this.plugin.data.parties?.some((p) => p.name === query))
                 return null;
             return {
                 end: cursor,
@@ -217,7 +217,9 @@ export class EncounterSuggester extends EditorSuggest<string> {
             //panic
             if (!found) return null;
 
-            const [_, query] = line.match(/^\s+- (?:\d:)?(.*)$/);
+            const match = line.match(/^\s+- (?:\d:)?(.*)$/);
+            if (!match) return null;
+            const [, query] = match;
             return {
                 end: cursor,
                 start: {

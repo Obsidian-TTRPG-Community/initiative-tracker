@@ -1,5 +1,4 @@
 import "obsidian";
-import type { HomebrewCreature } from "src/types/creatures";
 
 declare module "obsidian" {
     interface App {

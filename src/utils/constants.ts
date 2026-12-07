@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     condense: false,
     clamp: true,
     autoStatus: true,
+    autoRemoveUnconscious: false,
     beginnerTips: true,
     displayDifficulty: true,
     encounters: {},
@@ -76,6 +77,10 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     diplayPlayerHPValues: true,
     rollHP: false,
     descending: true,
+    dragEnabled: false,
+    showBaseColorColumn: true,
+    showPlayerViewColours: true,
+    recentBaseColours: [],
     builder: {
         showParty: true,
         showXP: true,

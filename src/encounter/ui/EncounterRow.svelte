@@ -11,12 +11,13 @@
     } from "src/utils";
     import { Creature } from "src/utils/creature";
     import CreatureComponent from "./Creature.svelte";
-    import type { StackRoller } from "@javalent/dice-roller";
+    import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
 
     export let name: string = "Encounter";
     export let creatures: Map<Creature, number | string>;
     export let players: string[];
+    export let useSavedRoster = false;
 
     export let hide: string[] = [];
     export let playerLevels: number[];
@@ -27,7 +28,7 @@
     export let rollHP: boolean = plugin.data.rollHP;
 
     let creatureMap: Map<Creature, number> = new Map();
-    const rollerMap: Map<Creature, StackRoller> = new Map();
+    const rollerMap: Map<Creature, DiceRollerStack> = new Map();
     const rpgSystem = getRpgSystem(plugin);
 
     for (let [creature, count] of creatures) {
@@ -83,7 +84,7 @@
                     newLog: true,
                     roll: true,
                     rollHP
-                });
+                }, { useSavedRoster });
                 plugin.app.workspace.revealLeaf(view.leaf);
             });
     };

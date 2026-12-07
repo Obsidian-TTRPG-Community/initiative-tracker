@@ -30,6 +30,9 @@
                 "showParty": {
                     "type": "boolean"
                 },
+                "xpColumnAdded": {
+                    "type": "boolean"
+                },
                 "showXP": {
                     "type": "boolean"
                 },
@@ -55,24 +58,27 @@
                 "id": {
                     "type": "string"
                 },
-                "options": {
-                    "type": [
-                        "string",
-                        "number",
-                        "boolean",
-                        "integer",
-                        "object",
-                        "array"
-                    ]
-                },
+                "options": {},
                 "text": {
                     "type": "string"
                 },
-                "type": {
-                    "type": "number"
-                }
+                "type": { "enum": [0, 1, 2] }
             },
             "required": ["derive", "fields", "id", "options", "text", "type"],
+            "allOf": [
+                {
+                    "if": { "properties": { "type": { "const": 0 } } },
+                    "then": { "properties": { "options": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } } }
+                },
+                {
+                    "if": { "properties": { "type": { "const": 1 } } },
+                    "then": { "properties": { "options": { "type": "string" } } }
+                },
+                {
+                    "if": { "properties": { "type": { "const": 2 } } },
+                    "then": { "properties": { "options": { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "number" }] } } } }
+                }
+            ],
             "type": "object"
         },
         "FilterLayout": {

@@ -1,20 +1,22 @@
 <script lang="ts">
+    import { showCreatureMenu } from "./creature-menu";
     import { DEFAULT_UNDEFINED, FRIENDLY, HIDDEN, INITIATIVE_TRACKER_VIEW } from "src/utils";
     import type { Creature } from "src/utils/creature";
+    import BaseColorPicker from "./BaseColorPicker.svelte";
     import Initiative from "./Initiative.svelte";
-    import CreatureControls from "./CreatureControls.svelte";
     import Status from "./Status.svelte";
     import { Platform, setIcon } from "obsidian";
     import { tracker } from "../../stores/tracker";
     import { createEventDispatcher } from "svelte";
 
     const dispatch = createEventDispatcher();
-    const { updateTarget } = tracker;
+    const { quickHealth } = tracker;
 
     export let creature: Creature;
+    export let showBaseColorColumn = true;
     $: statuses = creature.status;
 
-    const name = () => creature.getName();
+    $: name = creature.getName();
     const statblockLink = () => creature.getStatblockLink();
     const hiddenIcon = (div: HTMLElement) => {
         setIcon(div, HIDDEN);
@@ -22,6 +24,16 @@
     const friendlyIcon = (div: HTMLElement) => {
         setIcon(div, FRIENDLY);
     };
+    const actionsIcon = (button: HTMLElement) => setIcon(button, "ellipsis");
+    const edit = () => dispatch("edit", creature);
+    function keyboardMenu(event: KeyboardEvent) {
+        if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const button = event.currentTarget as HTMLButtonElement;
+        const { left, bottom } = button.getBoundingClientRect();
+        showCreatureMenu(creature, edit, { x: left, y: bottom }, button.ownerDocument);
+    }
 
     const hoverParent: { hoverPopover: null } = { hoverPopover: null };
     let hoverTimeout: NodeJS.Timeout = null;
@@ -53,10 +65,21 @@
     };
 </script>
 
+{#if showBaseColorColumn}
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <td class="base-colour-container" on:click|stopPropagation>
+        <BaseColorPicker {creature} />
+    </td>
+{/if}
 <!-- svelte-ignore a11y-click-events-have-key-events -->
-<td class="initiative-container" on:click={(e) => e.stopPropagation()}>
+<td
+    class="initiative-container"
+    class:first-column={!showBaseColorColumn}
+    on:click={(e) => e.stopPropagation()}
+>
     <Initiative
         initiative={creature.initiative}
+        creatureName={name}
         modifier={[creature.modifier].flat().reduce((a, b) => a + b, 0)}
         on:click={(e) => e.stopPropagation()}
         on:initiative={(e) => {
@@ -68,30 +91,20 @@
     />
 </td>
 <td class="name-container">
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <div
-        class="name-holder"
-        on:click|stopPropagation={(evt) => {
-            dispatch("open-combatant", { creature, newLeaf: evt.ctrlKey || evt.metaKey });
-        }}
-        on:mouseenter={tryHover}
-        on:mouseleave={cancelHover}
-    >
-        {#if creature.hidden}
-            <div class="centered-icon" use:hiddenIcon />
-        {/if}
-        {#if creature.friendly}
-            <div class="centered-icon" use:friendlyIcon />
-        {/if}
-        {#if creature.player}
-            <strong class="name player">{creature.name}</strong>
-        {:else}
-            <span class="name">{name()}</span>
-        {/if}
+    <div class="identity-line">
+        <button type="button" class="name-holder" aria-label={`Open statblock: ${name}`}
+            on:click|stopPropagation={(evt) => dispatch("open-combatant", { creature, newLeaf: evt.ctrlKey || evt.metaKey })}
+            on:mouseenter={tryHover} on:mouseleave={cancelHover} on:keydown={keyboardMenu}>
+            {#if creature.hidden}<span class="centered-icon" use:hiddenIcon aria-hidden="true" />{/if}
+            {#if creature.friendly}<span class="centered-icon" use:friendlyIcon aria-hidden="true" />{/if}
+            <span class="name" class:player={creature.player} class:ally={creature.friendly}>{name}</span>
+        </button>
+        <button type="button" class="creature-actions" class:mobile-actions={Platform.isMobile} aria-label={`Actions for ${name}`} use:actionsIcon
+            on:click|stopPropagation={(evt) => showCreatureMenu(creature, edit, evt, evt.view?.document)} />
     </div>
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <div class="statuses" on:click={(e) => e.stopPropagation()}>
-        {#if statuses.size}
+    {#if statuses.size}
+        <!-- svelte-ignore a11y-click-events-have-key-events -->
+        <div class="statuses" on:click|stopPropagation>
             {#each [...statuses] as status}
                 <Status
                     {status}
@@ -103,18 +116,27 @@
                     }}
                 />
             {/each}
-        {/if}
-    </div>
+        </div>
+    {/if}
 </td>
 
 <td
     class="center hp-container creature-adder"
     class:mobile={Platform.isMobile}
+    class:health-selected={$quickHealth?.creature === creature}
+    role="button"
+    tabindex="0"
+    aria-label={`Adjust health: ${name}`}
+    aria-haspopup="dialog"
+    aria-expanded={$quickHealth?.creature === creature}
+    on:keydown|stopPropagation={(evt) => {
+        if (evt.key === "Enter" || evt.key === " ") {
+            evt.preventDefault();
+            tracker.openQuickHealth(creature, evt.currentTarget);
+        }
+    }}
     on:click|stopPropagation={(evt) => {
-        const prev = $updateTarget;
-        $updateTarget = "hp";
-        if (prev == "ac") return;
-        tracker.setUpdate(creature, evt);
+        tracker.openQuickHealth(creature, evt.currentTarget);
     }}
 >
     <div>
@@ -126,10 +148,7 @@
     class="center ac-container creature-adder"
     class:mobile={Platform.isMobile}
     on:click|stopPropagation={(evt) => {
-        const prev = $updateTarget;
-        $updateTarget = "ac";
-        if (prev == "hp") return;
-        tracker.setUpdate(creature, evt);
+        tracker.openEffect(creature, false, "ac");
     }}
 >
     <div
@@ -140,35 +159,39 @@
     </div>
 </td>
 
-<td class="controls-container">
-    <CreatureControls
-        on:click={(e) => e.stopPropagation()}
-        on:tag
-        on:edit
-        on:hp
-        {creature}
-    />
-</td>
-
 <style scoped>
-    .name-holder {
+    .name-container { padding-inline:0.3rem 0.15rem; vertical-align:middle; }
+    .identity-line { display:flex; align-items:center; gap:0.2rem; }
+    .identity-line button { background:transparent; box-shadow:none; border:0; margin:0; }
+    .creature-actions { display:none; flex:none; place-items:center; padding:0; width:44px; height:44px; color:var(--text-muted); }
+    .creature-actions.mobile-actions { display:grid; }
+    .name.player, .name.ally { font-weight:700; }
+    .health-selected { outline: 2px solid var(--interactive-accent); outline-offset: -2px; border-radius: var(--radius-s); }
+    button.name-holder {
         display: flex;
+        flex:1;
         align-items: center;
         gap: 0.25rem;
-        font-size: small;
+        min-width:0;
+        min-height:1.65rem;
+        padding:0.2rem 0;
+        height:auto;
+        white-space:normal;
+        line-height:1.3;
+        font-size:var(--font-ui-small, 0.875rem);
+        color:inherit;
+        justify-content:flex-start;
+        text-align:left;
     }
     .centered-icon {
         display: flex;
         align-items: center;
+        flex-shrink:0;
     }
     .name {
-        display: block;
-        text-align: left;
-        background-color: inherit;
-        border: 0;
-        padding: 0;
-        height: unset;
-        word-break: keep-all;
+        min-width:0;
+        overflow-wrap:anywhere;
+        word-break:normal;
     }
     .center {
         text-align: center;
@@ -176,18 +199,22 @@
     .creature-adder {
         cursor: pointer;
     }
-
-    .statuses {
-        display: flex;
-        flex-flow: row wrap;
-        column-gap: 0.25rem;
-    }
-
-    .initiative-container {
+    .base-colour-container {
+        text-align: center;
         border-top-left-radius: 0.25rem;
         border-bottom-left-radius: 0.25rem;
     }
-    .controls-container {
+    .initiative-container.first-column {
+        border-top-left-radius: 0.25rem;
+        border-bottom-left-radius: 0.25rem;
+    }
+    .statuses {
+        display: flex;
+        flex-flow: row wrap;
+        gap:0.2rem 0.25rem;
+    }
+
+    .ac-container {
         border-top-right-radius: 0.25rem;
         border-bottom-right-radius: 0.25rem;
     }
@@ -195,6 +222,10 @@
         font-weight: var(--font-bold);
     }
     .mobile {
-        font-size: smaller;
+        font-size: var(--font-ui-small);
+    }
+    @media (pointer:coarse) {
+        button.name-holder { min-height:44px; font-size:max(0.875rem, var(--font-ui-small, 0.875rem)); }
+        button.creature-actions { display:grid; }
     }
 </style>

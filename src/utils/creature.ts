@@ -8,10 +8,34 @@ import type InitiativeTracker from "src/main";
 
 export function getId() {
     return "ID_xyxyxyxyxyxy".replace(/[xy]/g, function (c) {
-        var r = (Math.random() * 16) | 0,
+        const r = (Math.random() * 16) | 0,
             v = c == "x" ? r : (r & 0x3) | 0x8;
         return v.toString(16);
     });
+}
+
+export function playerIdentity(player: HomebrewCreature): string {
+    return player.builderPlaceholder || !player.name?.trim()
+        ? `id:${player.id}`
+        : `name:${player.name.trim().toLowerCase()}`;
+}
+
+export function parsePlayerLevel(level: unknown): number | undefined {
+    if (typeof level === "string" && /^\d+$/.test(level.trim())) {
+        level = Number(level);
+    }
+    return typeof level === "number" && Number.isSafeInteger(level) && level > 0
+        ? level
+        : undefined;
+}
+
+function readCreatureModifier(value: unknown): number | number[] | undefined {
+    if (Array.isArray(value) &&
+        value.every((part: unknown): part is number => typeof part === "number")) {
+        return value;
+    }
+    if (typeof value === "number") return value;
+    if (typeof value === "string" && !isNaN(Number(value))) return Number(value);
 }
 
 export class Creature {
@@ -30,10 +54,13 @@ export class Creature {
     hidden: boolean = false;
     max: number;
     current_max: number;
-    level: number;
+    level: number | string;
     player: boolean;
+    builderPlaceholder?: boolean;
     status: Set<Condition> = new Set();
+    autoUnconsciousName?: string;
     marker: string;
+    baseColor?: string;
     initiative: number;
     manualOrder: number;
     static: boolean = false;
@@ -58,15 +85,28 @@ export class Creature {
         }
         this.modifier = this.modifier ?? 0;
     }
+    syncUnconscious(previousHP: number, apply: boolean, remove: boolean, condition?: Condition) {
+        if (remove && previousHP <= 0 && this.hp > 0 && this.autoUnconsciousName) {
+            this.status = new Set([...this.status].filter(s => s.name !== this.autoUnconsciousName));
+            this.autoUnconsciousName = undefined;
+        }
+        if (apply && this.hp <= 0 && condition && ![...this.status].some(s => s.name === condition.name)) {
+            this.addCondition(condition);
+            this.autoUnconsciousName = condition.name;
+        }
+    }
     addCondition(condition: Condition) {
+        if (this.autoUnconsciousName === condition.name) this.autoUnconsciousName = undefined;
         if (![...this.status].find(cond => cond.name === condition.name && cond.amount === condition.amount)) {
             this.status.add(condition);
         }
     }
     removeCondition(condition: Condition) {
+        if (this.autoUnconsciousName === condition.name) this.autoUnconsciousName = undefined;
         this.status = new Set(
             [...this.status].filter((s) => s.id != condition.id)
-        );    }
+        );
+    }
     constructor(public creature: HomebrewCreature, initiative: number = 0) {
         this.name = creature.name;
         this.display = creature.display;
@@ -82,10 +122,12 @@ export class Creature {
         this.note = creature.note;
         this.level = creature.level;
         this.player = creature.player;
+        this.builderPlaceholder = creature.builderPlaceholder;
 
         this.rollHP = creature.rollHP;
 
         this.marker = creature.marker;
+        this.baseColor = creature.baseColor;
 
         this.hp = this.max;
         this.temp = 0;
@@ -104,10 +146,8 @@ export class Creature {
 
         this.cr = creature.cr;
         this.id = creature.id ?? getId();
-        if ("statblock-link" in creature) {
-            this["statblock-link"] = (creature as any)[
-                "statblock-link"
-            ] as string;
+        if (typeof creature["statblock-link"] === "string") {
+            this["statblock-link"] = creature["statblock-link"];
         }
         if ("hit_dice" in creature && typeof creature.hit_dice == "string") {
             this.hit_dice = creature.hit_dice;
@@ -139,8 +179,8 @@ export class Creature {
         return name.join(" ");
     }
     getStatblockLink(): string {
-        if ("statblock-link" in this) {
-            const value = this["statblock-link"];
+        const value = this["statblock-link"];
+        if (typeof value === "string") {
             return value.startsWith("#")
                 ? `[${this.name}](${this.note}${value})`
                 : value;
@@ -176,19 +216,13 @@ export class Creature {
     }
 
     static from(creature: HomebrewCreature | SRDMonster) {
-        const modifier =
-            "modifier" in creature
-                ? creature.modifier
-                : Math.floor(
-                      (("stats" in creature && creature.stats.length > 1
-                          ? creature.stats[1]
-                          : 10) -
-                          10) /
-                          2
-                  );
+        const dexterity = creature.stats?.[1];
+        const modifier = "modifier" in creature
+            ? readCreatureModifier(creature.modifier)
+            : Math.floor(((dexterity ?? 10) - 10) / 2);
         return new Creature({
             ...creature,
-            modifier: modifier
+            modifier
         });
     }
 
@@ -205,6 +239,7 @@ export class Creature {
         this.note = creature.note;
         this.level = creature.level;
         this.player = creature.player;
+        this.path = creature.path;
         this["statblock-link"] = creature["statblock-link"];
 
         this.marker = creature.marker;
@@ -220,6 +255,7 @@ export class Creature {
             name: this.name,
             display: this.display,
             initiative: this.initiative,
+            manualOrder: this.manualOrder,
             static: this.static,
             modifier: this.modifier,
             hp: this.max,
@@ -231,12 +267,15 @@ export class Creature {
             path: this.path,
             id: this.id,
             marker: this.marker,
+            baseColor: this.baseColor,
             currentHP: this.hp,
             tempHP: this.temp,
             status: Array.from(this.status).map((c) => c.name),
+            autoUnconsciousName: this.autoUnconsciousName,
             enabled: this.enabled,
             level: this.level,
             player: this.player,
+            builderPlaceholder: this.builderPlaceholder,
             xp: this.xp,
             active: this.active,
             hidden: this.hidden,
@@ -248,23 +287,19 @@ export class Creature {
     }
 
     static fromJSON(state: CreatureState, plugin: InitiativeTracker) {
-        let creature: Creature;
-        if (state.player) {
-            creature =
-                plugin.getPlayerByName(state.name) ??
-                new Creature(state, state.initiative);
-            creature.initiative = state.initiative;
-        } else {
-            creature = new Creature(state, state.initiative);
-        }
-        creature.enabled = state.enabled;
+        const source = state.player && !state.builderPlaceholder
+            ? plugin.getPlayerByName(state.name)
+            : undefined;
+        const creature = new Creature({ ...source?.creature, ...state }, state.initiative);
+        creature.enabled = state.enabled ?? true;
 
         creature.temp = state.tempHP ? state.tempHP : 0;
-        creature.current_max = state.currentMaxHP;
-        creature.hp = state.currentHP;
-        creature.current_ac = state.currentAC;
+        creature.current_max = state.currentMaxHP ?? creature.max;
+        creature.hp = state.currentHP ?? creature.current_max;
+        creature.current_ac = state.currentAC ?? creature.ac;
+        creature.manualOrder = state.manualOrder;
         let statuses: Condition[] = [];
-        for (const status of state.status) {
+        for (const status of state.status ?? []) {
             const existing = Conditions.find(({ name }) => status == name);
             if (existing) {
                 statuses.push(existing);
@@ -277,7 +312,9 @@ export class Creature {
             }
         }
         creature.status = new Set(statuses);
+        creature.autoUnconsciousName = statuses.some(s => s.name === state.autoUnconsciousName) ? state.autoUnconsciousName : undefined;
         creature.active = state.active;
+        creature.baseColor = state.baseColor;
         return creature;
     }
 }

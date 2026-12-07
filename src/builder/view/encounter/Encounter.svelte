@@ -1,329 +1,119 @@
 <script lang="ts">
-    import {
-        ExtraButtonComponent,
-        Menu,
-        Modal,
-        Notice,
-        Setting,
-        stringifyYaml
-    } from "obsidian";
-
-    import Creature from "./Creature.svelte";
-    import { Creature as CreatureCreator } from "../../../utils/creature";
-
-    import { encounter } from "../../stores/encounter";
-    import { START_ENCOUNTER } from "src/utils";
     import { getContext } from "svelte";
+    import { Notice, setIcon, stringifyYaml } from "obsidian";
+    import { tooltip } from "src/ui/tooltip";
+    import EncounterLibrary from "src/ui/EncounterLibrary.svelte";
+    import { START_ENCOUNTER } from "src/utils";
     import { tracker } from "src/tracker/stores/tracker";
-    import type { CreatureState, SRDMonster } from "src/types/creatures";
-    import { writable } from "svelte/store";
-
-    const { players } = encounter;
+    import { validateEncounterState, type InitiativeViewState } from "src/tracker/view.types";
+    import { Creature as CreatureModel } from "src/utils/creature";
+    import { encounter } from "../../stores/encounter";
+    import { expandPlayers, savePlayerSelection } from "../../stores/players";
+    import { expandEncounter, encounterBlockCreatures, groupEncounterCreatures } from "../../encounter-creatures";
+    import Experience from "../party/Experience.svelte";
+    import Creature from "./Creature.svelte";
 
     const plugin = getContext("plugin");
-    let name = writable("Encounter");
-    let tempName = writable("");
-    let updatingName = writable(false);
-
-    const setName = () => {
-        $updatingName = false;
-        $name = $tempName.length ? $tempName : $name;
-        $tempName = "";
-    };
-    const cancelName = () => {
-        $updatingName = false;
-        $tempName = "";
-    };
-
+    const { players, name } = encounter;
+    let draftName = "", editingName = false;
     let rollHP = plugin.data.rollHP;
-
+    let library: "save" | "load" | null = null;
+    const icon = (node: HTMLElement, value: string) => setIcon(node, value);
     $: items = [...$encounter.entries()];
 
-    let startIcon: ExtraButtonComponent;
-    const start = (node: HTMLElement) => {
-        startIcon = new ExtraButtonComponent(node)
-            .setIcon(START_ENCOUNTER)
-            .onClick(async () => {
-                if (!plugin.view) {
-                    await plugin.addTrackerView();
-                }
-
-                const view = plugin.view;
-                const creatures: CreatureCreator[] = [];
-                const transformedCreatures: CreatureState[] = [];
-                for (const [srd, count] of items) {
-                    const creature = CreatureCreator.from(srd);
-                    const amount = Math.max(
-                        isNaN(Number(count)) ? 1 : Number(count),
-                        1
-                    );
-                    creatures.push(
-                        ...[...Array(amount).keys()].map((v) =>
-                            CreatureCreator.new(creature)
-                        )
-                    );
-                }
-                for (const creature of [
-                    ...$players.map(
-                        (p) =>
-                            plugin.getPlayerByName(p.name) ??
-                            CreatureCreator.from(p)
-                    ),
-                    ...creatures
-                ]) {
-                    transformedCreatures.push(creature.toJSON());
-                }
-                tracker.new(plugin, {
-                    creatures: transformedCreatures,
-                    name: $name,
-                    round: 1,
-                    state: false,
-                    logFile: null,
-                    newLog: true,
-                    roll: true,
-                    rollHP
-                });
-                plugin.app.workspace.revealLeaf(view.leaf);
-            });
-    };
-
-    $: {
-        if (startIcon) {
-            if (!items.length) {
-                startIcon.setDisabled(true);
-                startIcon.setTooltip("");
-            } else {
-                startIcon.setDisabled(false);
-                startIcon.setTooltip("Start Encounter");
-            }
-        }
+    function rename() {
+        $name = draftName.trim() || $name;
+        editingName = false;
     }
-    const editIcon = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("pencil");
-    };
-    let saveButton: ExtraButtonComponent;
-    const saveIcon = (node: HTMLElement) => {
-        saveButton = new ExtraButtonComponent(node).setIcon("save");
-    };
-    $: saveButton?.setDisabled($encounter.size == 0);
-    const save = () => {
-        const modal = new Modal(app);
-        modal.titleEl.setText("Save Encounter");
-        let encName: string =
-            $name != "Encounter"
-                ? $name
-                : `Encounter ${Object.keys(plugin.data.encounters).length}`;
-        new Setting(modal.contentEl).setName("Encounter Name").addText((t) => {
-            t.setPlaceholder(encName).onChange((v) => (encName = v));
-        });
-
-        const saveEncounter = () => {
-            try {
-                const creatures = [
-                    ...[...$players].map((p) => CreatureCreator.from(p)),
-                    ...[...$encounter.entries()]
-                        .map((c) =>
-                            [...Array(c[1]).keys()].map(() =>
-                                CreatureCreator.from(c[0])
-                            )
-                        )
-                        .flat()
-                ];
-                plugin.addEncounter(encName, {
-                    creatures: [...creatures.map((c) => c.toJSON())],
-                    state: false,
-                    name: encName,
-                    round: 1,
-                    roll: true,
-                    rollHP: plugin.data.rollHP,
-                    logFile: null,
-                    timestamp: Date.now()
-                });
-                plugin.saveSettings();
-                new Notice(`Encounter "${encName}" saved.`);
-                modal.close();
-            } catch (e) {
-                new Notice("There was an issue saving the encounter.");
-            }
+    const snapshot = (): InitiativeViewState => ({
+        creatures: [...expandPlayers($players, (player) => plugin.getPlayerByName(player)), ...expandEncounter($encounter)]
+            .map((creature) => creature.toJSON()),
+        builderPlayers: savePlayerSelection($players), name: $name, round: 1,
+        state: false, logFile: null, newLog: true, roll: true, rollHP
+    });
+    async function start() {
+        if (!plugin.view) await plugin.addTrackerView();
+        tracker.new(plugin, snapshot(), { useSavedRoster: true });
+        plugin.app.workspace.revealLeaf(plugin.view.leaf);
+    }
+    function load(saved: InitiativeViewState) {
+        validateEncounterState(saved);
+        const groups = groupEncounterCreatures(saved.creatures.filter((creature) => !creature.player)
+            .map((creature) => CreatureModel.fromJSON(creature, plugin)));
+        players.restore(saved.creatures, saved.builderPlayers);
+        $name = saved.name ?? "Encounter";
+        encounter.setMultiple(groups);
+        rollHP = saved.rollHP ?? plugin.data.rollHP;
+    }
+    function clear() {
+        encounter.empty();
+        $name = "Encounter";
+    }
+    async function copy() {
+        const block = {
+            name: $name,
+            players: $players.filter((player) => player.enabled && player.isPlayer).map((player) => player.name),
+            creatures: encounterBlockCreatures($encounter)
         };
-        new Setting(modal.contentEl).addButton((b) =>
-            b.setButtonText("Save").onClick(() => {
-                if (encName in plugin.data.encounters) {
-                    const confirm = new Modal(app);
-                    confirm.titleEl.setText("Are you sure?");
-                    confirm.contentEl.createEl("p", {
-                        text: "This will overwrite an existing encounter. Are you sure?"
-                    });
-                    new Setting(confirm.contentEl)
-                        .addButton((b) =>
-                            b.setButtonText("Overwrite").onClick(() => {
-                                confirm.close();
-                                saveEncounter();
-                            })
-                        )
-                        .addExtraButton((b) =>
-                            b.setIcon("cross").onClick(() => {
-                                confirm.close();
-                            })
-                        );
-                    confirm.open();
-                } else {
-                    saveEncounter();
-                }
-            })
-        );
-        modal.open();
-    };
-
-    const cancelIcon = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("cross-in-box");
-    };
-    let exportIcon: ExtraButtonComponent;
-    const exp = (node: HTMLElement) => {
-        exportIcon = new ExtraButtonComponent(node).setIcon("copy");
-    };
-    $: {
-        if (exportIcon) {
-            if (!items.length) {
-                exportIcon.setDisabled(true);
-                exportIcon.setTooltip("");
-            } else {
-                exportIcon.setDisabled(false);
-                exportIcon.setTooltip("Copy Encounter Block");
-            }
+        try {
+            await navigator.clipboard.writeText("```encounter\n" + stringifyYaml(block).trimEnd() + "\n```");
+            new Notice("Encounter copied to clipboard.");
+        } catch (error) {
+            console.error(error);
+            new Notice("Could not copy the encounter.");
         }
     }
-
-    let loadButton: ExtraButtonComponent;
-    const loadIcon = (node: HTMLElement) => {
-        loadButton = new ExtraButtonComponent(node)
-            .setIcon("upload")
-            .setTooltip("Load Encounter");
-    };
-    $: loadButton?.setDisabled(Object.keys(plugin.data.encounters).length == 0);
-    const load = (evt: MouseEvent) => {
-        const menu = new Menu();
-        for (const enc of Object.values(plugin.data.encounters)) {
-            menu.addItem((item) => {
-                item.setTitle(enc.name).onClick(() => {
-                    $name = enc.name;
-                    encounter.empty();
-                    players.empty();
-                    for (const creature of enc.creatures) {
-                        if (creature.player) {
-                            players.addFromState(creature);
-                        } else {
-                            encounter.add(
-                                CreatureCreator.fromJSON(
-                                    creature,
-                                    plugin
-                                ) as any as SRDMonster
-                            );
-                        }
-                    }
-                });
-            });
-        }
-        menu.showAtMouseEvent(evt);
-    };
-    const clear = (node: HTMLElement) => {
-        new ExtraButtonComponent(node)
-            .setIcon("eraser")
-            .setTooltip("Clear Encounter");
-    };
-    const copy = async () => {
-        const enc: {
-            name?: string;
-            players?: string[];
-            creatures?: { [key: number]: string }[];
-        } = {};
-        if ($name?.length) {
-            enc.name = $name;
-        }
-        if ($players?.length) {
-            enc.players = $players.filter((p) => p.enabled).map((p) => p.name);
-        }
-        if ($encounter?.size) {
-            enc.creatures = [...$encounter.entries()].map(([c, v]) => {
-                return {
-                    [Number(v)]: `${c.name}${c.friendly ? ", friendly" : ""}${
-                        c.hidden ? ", hidden" : ""
-                    }`
-                };
-            });
-        }
-        try {
-            await navigator.clipboard.writeText(
-                `\`\`\`encounter\n${stringifyYaml(enc)}\`\`\``
-            );
-            new Notice("Encounter saved to clipboard");
-        } catch (e) {
-            console.error(e);
-            new Notice(
-                "Could not save encounter, please check console for errors"
-            );
-        }
-    };
 </script>
 
 <div class="encounter-header">
     <div class="encounter-name">
-        {#if $updatingName}
-            <input type="text" bind:value={$tempName} placeholder={$name} />
-            <div use:saveIcon on:click={setName} />
-            <div use:cancelIcon on:click={cancelName} />
+        {#if editingName}
+            <form on:submit|preventDefault={rename}>
+                <input type="text" bind:value={draftName} aria-label="Encounter title" on:keydown={(event) => { if (event.key === 'Escape') editingName = false; }} />
+                <button type="submit" aria-label="Apply encounter name" use:icon={"check"} />
+                <button type="button" aria-label="Cancel renaming" use:icon={"x"} on:click={() => editingName = false} />
+            </form>
         {:else}
-            <h5 class="built-encounter">{$name}</h5>
-            <div use:editIcon on:click={() => ($updatingName = true)} />
+            <h3 class="built-encounter builder-section-heading">{$name}</h3>
+            <button type="button" use:tooltip={{text:"Rename this encounter",label:"Rename this encounter"}} use:icon={"pencil"} on:click={() => { draftName = $name; editingName = true; }} />
         {/if}
     </div>
-    <div class="encounter-controls">
-        <div use:start />
-        <div use:saveIcon on:click={save} />
-        <div use:loadIcon on:click={load} />
-        <div use:exp on:click={copy} />
-        <!-- <div use:load /> -->
-
-        <div
-            use:clear
-            on:click={() => {
-                encounter.empty();
-                $name = "Encounter";
-            }}
-        />
-    </div>
+    <button class="mod-cta start-encounter" type="button" disabled={!items.length}
+        use:tooltip={{text:"Start this encounter in the initiative tracker",label:"Start this encounter in the initiative tracker"}} on:click={start}>
+        <span use:icon={START_ENCOUNTER} aria-hidden="true" /> Start encounter
+    </button>
 </div>
+<div class="encounter-controls">
+    <button type="button" disabled={!items.length}
+        use:tooltip={{text:"Save this encounter and its Mini Colour Indicators",label:"Save this encounter and its Mini Colour Indicators"}} on:click={() => library = 'save'}>Save</button>
+    <button type="button" use:tooltip={{text:"Load a saved encounter, replacing the current builder contents",label:"Load a saved encounter, replacing the current builder contents"}} on:click={() => library = 'load'}>Load</button>
+    <button type="button" disabled={!items.length} use:tooltip={{text:"Copy an encounter block, including Mini Colour Indicators, to paste into a note",label:"Copy an encounter block, including Mini Colour Indicators, to paste into a note"}} on:click={copy}>Copy block</button>
+    <button type="button" disabled={!items.length} use:tooltip={{text:"Clear the encounter creatures and keep the selected party",label:"Clear the encounter creatures; keep the selected party"}} on:click={clear}>Clear</button>
+</div>
+<Experience />
 {#if !items.length}
-    <span>Add some creatures to get started!</span>
+    <p class="empty-encounter">Add creatures from the bestiary to build your encounter.</p>
 {:else}
     <div class="encounter-creatures">
-        {#each items as [creature, count]}
+        {#each items as [creature, count] (creature)}
             <Creature {creature} {count} />
         {/each}
     </div>
 {/if}
+{#if library}
+    <EncounterLibrary mode={library} initialName={$name === 'Encounter' ? '' : $name} getSnapshot={snapshot}
+        on:cancel={() => library = null} on:saved={(event) => $name = event.detail} restore={load} />
+{/if}
 
-<style scoped>
-    .encounter-name {
-        display: flex;
-        align-items: center;
-    }
-    .encounter-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-    }
-    .encounter-creatures {
-        display: flex;
-        gap: 0.5rem;
-        flex-flow: column nowrap;
-    }
-    .encounter-header :global(.is-disabled) {
-        cursor: not-allowed;
-    }
-    .encounter-controls {
-        display: flex;
-        gap: 0.5rem;
-        align-items: center;
-    }
+<style>
+    .encounter-name { display:flex; align-items:center; gap:0.4rem; min-width:0; overflow-wrap:anywhere; }
+    .encounter-name form { display:flex; flex-wrap:wrap; gap:0.35rem; min-width:0; }
+    .encounter-name input { width:min(100%,16rem); }
+    .encounter-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.55rem;
+        padding-bottom:0.55rem; margin-bottom:0.55rem; border-bottom:1px solid var(--background-modifier-border); }
+    .encounter-creatures { display:flex; flex-direction:column; gap:0.5rem; margin-top:0.65rem; }
+    .encounter-controls { display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center; margin-bottom:0.65rem; }
+    .start-encounter { display:inline-flex; align-items:center; gap:0.4rem; white-space:normal; }
+    .start-encounter span { display:flex; }
+    .empty-encounter { color:var(--text-muted); margin:0.65rem 0 0; }
 </style>
