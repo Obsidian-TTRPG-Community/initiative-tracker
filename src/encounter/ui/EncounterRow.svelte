@@ -11,6 +11,7 @@
     } from "src/utils";
     import type { Creature } from "src/utils/creature";
     import { expandEncounterCreatures, getEncounterEnemies } from "../encounter-creatures";
+    import { ADD_PARTY_LEVELS, ADD_PARTY_LEVELS_HELP, needsPartyLevels } from "src/utils/difficulty-scale";
     import CreatureComponent from "./Creature.svelte";
     import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
@@ -51,7 +52,9 @@
         }
     }
 
-    $: difficulty = rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
+    $: missingPartyLevels = needsPartyLevels(rpgSystem.getDifficultyThresholds(playerLevels));
+    $: difficulty = missingPartyLevels ? null
+        : rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
 
     const open = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
@@ -178,7 +181,9 @@
     {#if plugin.data.displayDifficulty}
         <td>
             <div class="encounter-xp difficulty">
-                {#if difficulty.value}
+                {#if missingPartyLevels}
+                    <span class="difficulty-label" aria-label={ADD_PARTY_LEVELS_HELP}>{ADD_PARTY_LEVELS}</span>
+                {:else if Number.isFinite(difficulty.value) && difficulty.displayName !== DEFAULT_UNDEFINED}
                     <span
                         aria-label={difficulty.summary}
                         class={difficulty.cssClass}
