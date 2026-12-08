@@ -4,6 +4,7 @@
 
     import type { Creature } from "src/utils/creature";
     import { expandEncounterCreatures, getEncounterEnemies } from "../encounter-creatures";
+    import { ADD_PARTY_LEVELS, ADD_PARTY_LEVELS_HELP, needsPartyLevels } from "src/utils/difficulty-scale";
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
     import type { CreatureState } from "src/types/creatures";
@@ -51,7 +52,9 @@
         }
     }
 
-    $: difficulty = rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
+    $: missingPartyLevels = needsPartyLevels(rpgSystem.getDifficultyThresholds(playerLevels));
+    $: difficulty = missingPartyLevels ? null
+        : rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
 
     const openButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);
@@ -212,7 +215,9 @@
         </div>
         {#if plugin.data.displayDifficulty}
             <div class="encounter-xp difficulty">
-                {#if difficulty}
+                {#if missingPartyLevels}
+                    <span class="difficulty-label" aria-label={ADD_PARTY_LEVELS_HELP}>{ADD_PARTY_LEVELS}</span>
+                {:else if difficulty}
                     <span
                         aria-label={difficulty.summary}
                         class={difficulty.cssClass}
@@ -220,22 +225,16 @@
                         <strong class="difficulty-label"
                             >{difficulty.displayName}</strong
                         >
-                        <span class="xp-parent difficulty">
-                            <span class="paren left">(</span>
-                            <span class="xp-container">
-                                {#if difficulty.value > 0}
-                                    <span class="xp number"
-                                        >{rpgSystem.formatDifficultyValue(
-                                            difficulty.value
-                                        )}</span
-                                    >
-                                    <span class="xp text"
-                                        >{rpgSystem.valueUnit}</span
-                                    >
-                                {/if}
+                        {#if difficulty.value > 0}
+                            <span class="xp-parent difficulty">
+                                <span class="paren left">(</span>
+                                <span class="xp-container">
+                                    <span class="xp number">{rpgSystem.formatDifficultyValue(difficulty.value)}</span>
+                                    <span class="xp text">{rpgSystem.valueUnit}</span>
+                                </span>
+                                <span class="paren right">)</span>
                             </span>
-                            <span class="paren right">)</span>
-                        </span>
+                        {/if}
                     </span>
                 {/if}
             </div>

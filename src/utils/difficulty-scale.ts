@@ -1,5 +1,14 @@
 import type { DifficultyThreshold } from "./rpg-system";
 
+export const ADD_PARTY_LEVELS = "Add party levels";
+export const ADD_PARTY_LEVELS_HELP = "Add enabled players with supported levels.";
+
+export function needsPartyLevels(thresholds: DifficultyThreshold[]): boolean {
+    return thresholds.length > 0 && !thresholds.some(
+        ({ minValue }) => Number.isFinite(minValue) && minValue > 0
+    );
+}
+
 export type DifficultyBand = {
     name: string;
     min: number;

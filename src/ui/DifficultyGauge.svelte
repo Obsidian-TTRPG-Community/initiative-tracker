@@ -2,7 +2,7 @@
     import { tooltip } from "src/ui/tooltip";
     import { tweened } from "svelte/motion";
     import { cubicOut } from "svelte/easing";
-    import { dnd55DifficultyScale, systemDifficultyScale } from "src/utils/difficulty-scale";
+    import { ADD_PARTY_LEVELS, ADD_PARTY_LEVELS_HELP, dnd55DifficultyScale, systemDifficultyScale } from "src/utils/difficulty-scale";
     import type { DifficultyLevel, DifficultyThreshold } from "src/utils/rpg-system";
 
     export let difficulty: DifficultyLevel;
@@ -30,7 +30,7 @@
         return band.max === null ? `${minimum}${band.exclusive ? '' : '+'} ${unit}`
             : `${minimum}–${band.maxExclusive === false ? '≤' : '<'}${band.max.toLocaleString()} ${unit}`;
     }
-    $: unavailable = Number.isFinite(difficulty.value) ? 'Add party levels' : 'Difficulty unavailable';
+    $: unavailable = Number.isFinite(difficulty.value) ? ADD_PARTY_LEVELS : 'Difficulty unavailable';
 </script>
 
     <div class="difficulty-bands-container">
@@ -65,7 +65,7 @@
             </div>
             {/if}
         {:else}
-            <div class="difficulty-empty" /><small>{Number.isFinite(difficulty.value) ? "Add enabled players with supported levels." : "Check creature and party levels: this calculator cannot evaluate one or more entries."}</small>
+            <div class="difficulty-empty" /><small>{Number.isFinite(difficulty.value) ? ADD_PARTY_LEVELS_HELP : "Check creature and party levels: this calculator cannot evaluate one or more entries."}</small>
         {/if}
 
         {#if showDetails}
