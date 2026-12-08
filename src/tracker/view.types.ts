@@ -31,6 +31,8 @@ export function validateEncounterState(state: unknown): asserts state is Initiat
         isRecord(row) && typeof row.name === "string" && row.name.trim() &&
         (row.id == null || typeof row.id === "string") &&
         (row.status == null || (Array.isArray(row.status) && row.status.every((status) => typeof status === "string"))) &&
+        (row.statusAmounts == null || (isRecord(row.statusAmounts) &&
+            Object.values(row.statusAmounts).every(amount => typeof amount === "number" && Number.isFinite(amount) && amount >= 0))) &&
         [row.initiative, row.currentHP, row.currentMaxHP, row.tempHP, row.manualOrder]
             .every((value) => value == null || Number.isFinite(value))
     )) throw new Error("Invalid creature in encounter snapshot");

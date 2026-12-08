@@ -1,5 +1,6 @@
 export interface CreatureState extends HomebrewCreature {
     status: string[];
+    statusAmounts?: Record<string, number>;
     autoUnconsciousName?: string;
     enabled: boolean;
     currentMaxHP: number;

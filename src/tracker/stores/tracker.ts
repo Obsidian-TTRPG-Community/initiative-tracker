@@ -20,6 +20,7 @@ import {
 } from "src/utils";
 import type Logger from "../../logger/logger";
 import { isValidHpMultiplier } from "src/utils/hp-multiplier";
+import { formatCondition } from "src/utils/conditions";
 
 type HPUpdate = {
     saved: boolean;
@@ -611,7 +612,7 @@ function createTracker() {
                         }
                     }
                     if (statuses.length) {
-                        message.status = statuses.map((s) => s.name);
+                        message.status = statuses.map(formatCondition);
                         if (!entry.saved || healing) {
                             change.status = statuses;
                         } else {
@@ -852,6 +853,18 @@ function createTracker() {
                 setNumbers(creatures);
                 return creatures;
             });
+        },
+        changeCondition(creature: Creature, condition: Condition, amount?: number) {
+            if (!get(creatures).includes(creature) || !creature.status.has(condition)) return;
+            if (amount !== undefined && (!condition.hasAmount || !Number.isFinite(amount))) return;
+            if (amount === undefined || amount <= 0) {
+                creature.removeCondition(condition);
+                _logger?.log(creature.getName(), "relieved of", condition.name, "status.");
+            } else {
+                condition.amount = amount;
+                _logger?.log(creature.getName(), "changed", condition.name, "to", formatCondition(condition) + ".");
+            }
+            updateAndSave(rows => rows);
         },
         update: () => update((c) => c),
         updateAndSave: () => updateAndSave((c) => c),

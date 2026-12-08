@@ -2,13 +2,12 @@
     import { ExtraButtonComponent, setIcon } from "obsidian";
     import type { Condition } from "src/types/creatures";
     import { createEventDispatcher } from "svelte";
+    import { conditionAmount } from "src/utils/conditions";
     
-    const dispatch = createEventDispatcher();
+    const dispatch = createEventDispatcher<{ changeAmount: number; remove: void }>();
 
     export let status: Condition;
-    if (isNaN(status.amount) || status.amount < 0) {
-        status.amount = status.startingAmount;
-    }
+    $: amount = conditionAmount(status);
     const deleteIcon = (node: HTMLElement) => {
         new ExtraButtonComponent(node).setIcon("cross-in-box");
     };
@@ -32,13 +31,10 @@
             <div
                 class="icon"
                 use:minus
-                on:click={() => {
-                    status.amount--;
-                    if (status.amount <= 0) dispatch("remove");
-                }}
+                on:click={() => dispatch("changeAmount", amount - 1)}
             />
-            <span>{status.amount}</span>
-            <div class="icon" use:plus on:click={() => status.amount++} />
+            <span>{amount}</span>
+            <div class="icon" use:plus on:click={() => dispatch("changeAmount", amount + 1)} />
         </div>
     {/if}
     <div use:deleteIcon on:click={() => dispatch("remove")} />

@@ -8,6 +8,7 @@
     import { createEventDispatcher } from "svelte";
 
     import { tracker } from "../stores/tracker";
+    import { formatCondition } from "src/utils/conditions";
     const { state, ordered, data } = tracker;
 
     const hpIcon = (node: HTMLElement) => {
@@ -84,7 +85,7 @@
                     {/if}
                 </td>
                 <td class="center">
-                    {[...creature.status].map((s) => s.name).join(", ")}
+                    {[...creature.status].map(formatCondition).join(", ")}
                 </td>
             </tr>
         {/each}
