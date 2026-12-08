@@ -322,4 +322,21 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     });
     assert.deepEqual(restoredModifiers, [[4], [4, -1], 0]);
     check("battle restore preserves one-part and multi-part modifier arrays and scalar zero");
+
+    const indexed = await page.evaluate(() => {
+        const {Creature, equivalent, parser} = fixture;
+        const {creature: short} = parser.parseRawCreature("Rat, 10, 15, [2, 5] , 50, ally", false);
+        const {creature: yaml} = parser.parseRawCreature([["Rat", "Scout"], 10, 15, [4, -1], 50], false);
+        const {creature: legacy} = parser.parseRawCreature("Rat,,, +3, 50", false);
+        const rat = modifier => new Creature({name:"Rat", modifier});
+        return {
+            short: [short.modifier, short.xp, short.friendly],
+            yaml: [yaml.display, yaml.modifier, yaml.xp],
+            legacy: [legacy.modifier, legacy.xp],
+            malformed: parser.parseRawCreature("Rat, 10, 15, [2,5]oops, 50", false).creature.modifier,
+            matches: [equivalent(rat([2, 5]), rat([2])), equivalent(rat([2]), rat([2, 5])), equivalent(rat([2, 5]), rat([2, 5]))]
+        };
+    });
+    assert.deepEqual(indexed, {short:[[2,5],50,true], yaml:["Scout",[4,-1],50], legacy:[3,50], malformed:0, matches:[false,false,true]});
+    check("encounter rows preserve indexed modifiers and compare complete modifier arrays");
 }

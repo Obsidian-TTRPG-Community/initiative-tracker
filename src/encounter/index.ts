@@ -1,6 +1,6 @@
 import { MarkdownRenderChild, Notice, parseYaml } from "obsidian";
 import type InitiativeTracker from "../main";
-import { Creature, parsePlayerLevel } from "../utils/creature";
+import { Creature, isInitiativeModifier, parseInitiativeModifier, parsePlayerLevel } from "../utils/creature";
 
 import EncounterUI from "./ui/Encounter.svelte";
 import EncounterTable from "./ui/EncounterTable.svelte";
@@ -80,10 +80,8 @@ function equivalentModifiers(
         return modifier == existing;
     }
     if (Array.isArray(modifier) && Array.isArray(existing)) {
-        for (let i = 0; i < modifier.length; i++) {
-            if (modifier[i] != existing[i]) return false;
-        }
-        return true;
+        return modifier.length === existing.length &&
+            modifier.every((part, index) => part === existing[index]);
     }
     return false;
 }
@@ -284,11 +282,15 @@ export class EncounterParser {
                     .replace(/,\s*friend(?:ly)?/, "")
                     .replace(/,\s*ally/, "");
             }
-            name = description.split(/,\s?/)[0];
-            [hp, ac, mod, xp] = description
-                .split(/,\s?/)
-                .slice(1)
-                .map(numeric);
+            const [rawName, rawHP, rawAC, ...remaining] = description.split(/,\s?/);
+            // The fourth field can include commas inside a modifier array.
+            const [, rawMod, rawXP] = remaining.join(",")
+                .match(/^\s*(\[[^\]]*\][^,]*|[^,]*)(?:,([^,]*))?/) ?? [];
+            name = rawName;
+            hp = numeric(rawHP);
+            ac = numeric(rawAC);
+            mod = numeric(rawMod) ?? parseInitiativeModifier(rawMod ?? "");
+            xp = numeric(rawXP);
         } else if (Array.isArray(monster)) {
             if (typeof monster[0] == "string") {
                 //Hobgoblin, Jim
@@ -312,7 +314,7 @@ export class EncounterParser {
                     ) != undefined;
 
             const fields: unknown[] = monster;
-            [hp, ac, mod, xp] = fields
+            const [rawHP, rawAC, rawMod, rawXP] = fields
                 .slice(1)
                 .filter(
                     (v) =>
@@ -320,8 +322,11 @@ export class EncounterParser {
                         v != "friend" &&
                         v != "friendly" &&
                         v != "ally"
-                )
-                .map(numeric);
+                );
+            hp = numeric(rawHP);
+            ac = numeric(rawAC);
+            mod = isInitiativeModifier(rawMod) ? rawMod : numeric(rawMod);
+            xp = numeric(rawXP);
         } else if (isRecord(monster)) {
             name = typeof monster.creature === "string" ? monster.creature : undefined;
             display = typeof monster.name === "string" ? monster.name : undefined;

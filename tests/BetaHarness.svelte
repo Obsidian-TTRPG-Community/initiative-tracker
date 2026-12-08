@@ -22,7 +22,7 @@
     import { encounter } from "../src/builder/stores/encounter";
     import { players as builderPlayers } from "../src/builder/stores/players";
     import { expandEncounter, groupEncounterCreatures, encounterBlockCreatures } from "../src/builder/encounter-creatures";
-    import { EncounterParser } from "../src/encounter";
+    import { EncounterParser, equivalent } from "../src/encounter";
     import { EncounterSuggester } from "../src/encounter/editor-suggestor";
     import { createTable } from "../src/builder/stores/table/table";
     import BestiaryCreature from "../src/builder/view/creatures/Creature.svelte";
@@ -83,7 +83,7 @@
         showDifficulty = true;
     };
     (window as any).fixture = { tracker, first, second, plugin, log, get, recentColours,
-        dnd55DifficultyScale, systemDifficultyScale, getRpgSystem, setDifficultyScenario, Creature, sharesInitiative, SyncedSettings, EncounterSuggester };
+        dnd55DifficultyScale, systemDifficultyScale, getRpgSystem, setDifficultyScenario, Creature, sharesInitiative, SyncedSettings, EncounterSuggester, equivalent };
     const builderMode = new URLSearchParams(location.search).has("builder");
     const trackerDrawer = new URLSearchParams(location.search).has("tracker-drawer");
     const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
