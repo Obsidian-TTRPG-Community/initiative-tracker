@@ -40,6 +40,14 @@ import { API } from "./api/api";
 
 import "@javalent/fantasy-statblocks";
 import type { DiceRollerStack } from "./types/dice-roller";
+import { readable } from "svelte/store";
+
+type BestiaryCatalogue = {
+    available: boolean;
+    enabled: boolean;
+    indexing: boolean;
+    creatures: SRDMonster[];
+};
 
 export default class InitiativeTracker extends Plugin {
     api = new API(this);
@@ -111,15 +119,49 @@ export default class InitiativeTracker extends Plugin {
     get statblockVersion() {
         return window.FantasyStatblocks?.getVersion() ?? { major: 0 };
     }
+    private get canSyncBestiary() {
+        return this.data.sync && this.canUseStatBlocks;
+    }
     get statblock_creatures() {
-        if (!window.FantasyStatblocks) return [];
+        if (!this.canUseStatBlocks) return [];
         return window.FantasyStatblocks.getBestiaryCreatures() as SRDMonster[];
     }
     get bestiary() {
+        if (!this.canSyncBestiary) return [];
         return this.statblock_creatures.filter(
             (p) => !p.player && p.bestiary !== false
         );
     }
+
+    get indexingSyncedBestiary() {
+        return this.canSyncBestiary && !window.FantasyStatblocks.isResolved();
+    }
+
+    readonly bestiaryCatalogue = readable<BestiaryCatalogue>(
+        { available: false, enabled: false, indexing: false, creatures: [] },
+        (set) => {
+            let last: BestiaryCatalogue;
+            const refresh = () => {
+                const available = this.canUseStatBlocks;
+                const enabled = this.data.sync;
+                const indexing = this.indexingSyncedBestiary;
+                const creatures = this.bestiary;
+                if (last?.available === available && last.enabled === enabled &&
+                    last.indexing === indexing && last.creatures.length === creatures.length &&
+                    creatures.every((creature, index) => creature === last.creatures[index])) return;
+                last = { available, enabled, indexing, creatures };
+                set(last);
+            };
+            const stopSettings = tracker.data.subscribe(refresh);
+            // Fantasy Statblocks' update callback is one-shot in some supported versions.
+            // Check only while the Builder or Settings is observing the catalogue.
+            const interval = window.setInterval(refresh, 500);
+            return () => {
+                stopSettings();
+                window.clearInterval(interval);
+            };
+        }
+    );
 
     async saveEncounter(name: string, encounter: InitiativeViewState, overwrite = false): Promise<boolean> {
         let accepted = false;
@@ -173,8 +215,7 @@ export default class InitiativeTracker extends Plugin {
     }
 
     get bestiaryNames(): string[] {
-        if (!window.FantasyStatblocks) return [];
-        return window.FantasyStatblocks.getBestiaryNames();
+        return this.canSyncBestiary ? window.FantasyStatblocks.getBestiaryNames() : [];
     }
     get view() {
         const leaves = this.app.workspace.getLeavesOfType(
@@ -201,7 +242,7 @@ export default class InitiativeTracker extends Plugin {
         /** Check statblocks */
         try {
             if (
-                this.canUseStatBlocks &&
+                this.canSyncBestiary &&
                 window.FantasyStatblocks.hasCreature(name)
             ) {
                 return window.FantasyStatblocks.getCreatureFromBestiary(

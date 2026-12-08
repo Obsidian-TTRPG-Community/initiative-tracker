@@ -86,6 +86,38 @@ export async function runBuilderChecks(page, url, out, check) {
         saved: { text: 'Legacy rank', field: 'rank', type: 1, func: 'Legacy comparator retained for reference.' }
     });
     check('legacy bestiary columns sort as text and retain their saved script after choosing a numeric sort');
+    const refresh = await page.evaluate(() => {
+        const { createTable, createFilterStore, get, plugin: host } = fixture;
+        const plugin = { ...host, data: structuredClone(host.data), saveSettingsWithNotice() {} };
+        const incumbent = { name: "Fen Scout", cr: 1, type: "beast" };
+        const oldEnemy = { name: "Fen Drake", cr: 2, type: "dragon" };
+        const newEnemy = { name: "Fen Beetle", cr: 0, type: "beast" };
+        const newest = { name: "Fen Warden", cr: 5, type: "elemental" };
+        const table = createTable(plugin, [incumbent, oldEnemy]);
+        const filters = createFilterStore(table.creatures, plugin);
+        const type = get(filters.filters).get("ID_DEFAULT_TYPE_FILTER");
+        const range = get(filters.filters).get("ID_DEFAULT_CR_FILTER");
+        const name = get(table.allHeaders)[0];
+        table.sort(name);
+        table.sort(name);
+        filters.name.set("Fen");
+        type.set(["beast"]);
+        range.set([0, 1]);
+        for (const catalogue of [[], [incumbent, oldEnemy, newEnemy, newest]]) {
+            filters.refreshOptions(catalogue);
+            table.replaceCreatures(catalogue);
+        }
+        return {
+            active: get(filters.active), search: get(filters.name), types: get(type),
+            range: get(range), options: type.options, descending: !get(table.sortDir),
+            results: get(filters.filtered).map(row => row.name)
+        };
+    });
+    assert.deepEqual(refresh, {
+        active: 3, search: "Fen", types: ["beast"], range: [0, 1], options: ["beast", "dragon", "elemental"],
+        descending: true, results: ["Fen Scout", "Fen Beetle"]
+    });
+    check('bestiary refresh preserves active search, type and range filters and keeps the chosen sort');
     await page.getByRole('button',{name:'Add Goblin from bestiary',exact:true}).click();
     await page.getByRole('button',{name:'Add another Goblin',exact:true}).click();
     assert.equal(await page.locator('.encounter-creature-card').count(),1);

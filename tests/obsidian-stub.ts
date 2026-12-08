@@ -6,6 +6,11 @@ export const setIcon = (node: HTMLElement, icon: string) => {
     node.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${shape}</svg>`;
 };
 export const addIcon = () => {};
+export function prepareSimpleSearch(query: string) {
+    const normalized = query.toLowerCase();
+    return (text: string) => text.toLowerCase().includes(normalized) ? { matches: [] } : null;
+}
+
 HTMLElement.prototype.createSpan = function () {
     const span = this.ownerDocument.createElement("span");
     this.append(span);

@@ -130,6 +130,20 @@ export function createTable(plugin: InitiativeTracker, monsters: SRDMonster[]) {
     const allHeaders = derived(store, (headers) => {
         return [NAME_HEADER, ...headers];
     });
+    const sortCreatures = (rows: SRDMonster[], field: TableHeader) => {
+        const ascending = get(sortDir);
+        if (field.field === "xp" && field.type === SortFunctions.CONVERT_FRACTION) {
+            const levels = get(players.levels);
+            const experience = new Map(rows.map((creature) => [creature, xpFor(creature, levels)]));
+            return rows.sort((a, b) => {
+                const first = experience.get(a), second = experience.get(b);
+                if (first === null) return second === null ? 0 : 1;
+                if (second === null) return -1;
+                return (first - second) * (ascending ? 1 : -1);
+            });
+        }
+        return rows.sort(ascending ? field.sortAsc.bind(field) : field.sortDesc.bind(field));
+    };
     const sort = (field: TableHeader) =>
         update((headers) => {
             if (field.active) {
@@ -141,25 +155,7 @@ export function createTable(plugin: InitiativeTracker, monsters: SRDMonster[]) {
                 sortDir.set(true);
             }
 
-            creatures.update((creatures) => {
-                const ascending = get(sortDir);
-                const xpSort = field.field === "xp" && field.type === SortFunctions.CONVERT_FRACTION;
-                const levels = get(players.levels);
-                const experience = xpSort ? new Map(creatures.map((creature) => [creature, xpFor(creature, levels)])) : null;
-                creatures.sort(
-                    xpSort
-                        ? (a, b) => {
-                            const first = experience.get(a), second = experience.get(b);
-                            if (first === null) return second === null ? 0 : 1;
-                            if (second === null) return -1;
-                            return (first - second) * (ascending ? 1 : -1);
-                        }
-                        : ascending
-                        ? field.sortAsc.bind(field)
-                        : field.sortDesc.bind(field)
-                );
-                return creatures;
-            });
+            creatures.update((rows) => sortCreatures(rows, field));
             return headers;
         });
     function updateAndSave(updater: Updater<TableHeader[]>): void {
@@ -174,6 +170,12 @@ export function createTable(plugin: InitiativeTracker, monsters: SRDMonster[]) {
         sort,
         sortDir,
         creatures,
+        replaceCreatures: (entries: SRDMonster[]) => {
+            monsters = entries;
+            const next = copy(entries);
+            const active = get(allHeaders).find((header) => header.active);
+            creatures.set(active ? sortCreatures(next, active) : next);
+        },
         xpFor,
         reloadHeaders: () => {
             NAME_HEADER.active = false;

@@ -35,9 +35,10 @@
     }
 
     function setPos(value: number[]) {
-        pos = value
-            .map((v) => Math.min(Math.max(v, min), max))
-            .map((v) => (v - min) / (max - min));
+        const span = max - min;
+        pos = value.map((v) => span > 0
+            ? (Math.min(Math.max(v, min), max) - min) / span
+            : 0);
     }
 
     function checkPos(pos: number[]) {
@@ -45,8 +46,9 @@
     }
 
     function clamp() {
-        setPos(value);
-        setValue(pos);
+        const bounded = value.map((v) => Math.min(Math.max(v, min), max));
+        setPos(bounded);
+        if (bounded.some((v, index) => v !== value[index])) value = bounded;
     }
     function handleClick(evt: MouseEvent) {
         const target = evt.target as HTMLDivElement;

@@ -1,6 +1,6 @@
 <script lang="ts">
     import type InitiativeTracker from "src/main";
-    import { setContext } from "svelte";
+    import { onMount, setContext } from "svelte";
 
     import Creatures from "./creatures/Creatures.svelte";
     import BuilderLayout from "./BuilderLayout.svelte";
@@ -11,8 +11,7 @@
     import { type BuiltTableStore, createTable } from "../stores/table/table";
 
     export let plugin: InitiativeTracker;
-    let original = plugin.bestiary;
-    const table = createTable(plugin, [...original]);
+    const table = createTable(plugin, plugin.bestiary);
 
     setContext<BuiltTableStore>("table", table);
     const filterStore = createFilterStore(table.creatures, plugin);
@@ -27,6 +26,10 @@
     }
     setContext("plugin", plugin);
 
+    onMount(() => plugin.bestiaryCatalogue.subscribe(({ creatures }) => {
+        filterStore.refreshOptions(creatures);
+        table.replaceCreatures(creatures);
+    }));
 </script>
 
 <div class="initiative-tracker encounter-builder markdown-rendered">

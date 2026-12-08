@@ -340,6 +340,28 @@ export function createFilterStore(
         }
         return filters;
     };
+    function refreshOptions(entries: SRDMonster[]) {
+        for (const store of map.values()) {
+            const { filter } = store;
+            if (!filter.derive) continue;
+            if (store.type === FilterType.Range && filter.type === FilterType.Range) {
+                const wasDefault = store.getIsDefault();
+                const selected = get(store);
+                deriveOptions(filter, entries);
+                store.options = wasDefault ? filter.options : [
+                    Math.min(filter.options[0], selected[0]),
+                    Math.max(filter.options[1], selected[1])
+                ];
+                if (wasDefault) store.reset();
+                else store.set(selected);
+            } else if (store.type === FilterType.Options && filter.type === FilterType.Options) {
+                deriveOptions(filter, entries);
+                store.options = [...new Set([...filter.options, ...get(store)])];
+            }
+        }
+        filters$.set(map);
+    }
+
     return {
         add: (filter: Filter) =>
             updateAndSave((filters) => add(filter, filters)),
@@ -367,6 +389,7 @@ export function createFilterStore(
             set: setLayout
         },
         resetLayout,
+        refreshOptions,
         getOrDefault(id: string): Filter {
             return filterMap?.get(id) ?? copy(DEFAULT_NEW_FILTER);
         },

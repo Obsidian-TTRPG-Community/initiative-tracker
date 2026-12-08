@@ -24,6 +24,7 @@ declare module "svelte" {
 
 export default class BuilderView extends ItemView {
     private stopSavingDraft: (() => void)[] = [];
+    private stopWaitingForBestiary?: () => void;
     constructor(leaf: WorkspaceLeaf, public plugin: InitiativeTracker) {
         super(leaf);
     }
@@ -50,40 +51,37 @@ export default class BuilderView extends ItemView {
     async onOpen() {
         const saveDraft = () => this.app.workspace.requestSaveLayout();
         this.stopSavingDraft = [encounter.subscribe(saveDraft), encounter.name.subscribe(saveDraft), encounter.players.subscribe(saveDraft)];
-        if (
-            this.plugin.canUseStatBlocks &&
-            !window["FantasyStatblocks"].isResolved()
-        ) {
-            this.contentEl.addClasses(["waiting-for-bestiary", "is-loading"]);
-            const loading = this.contentEl.createEl("p", {
-                text: "Waiting for Fantasy Statblocks Bestiary..."
-            });
-            const unload = window["FantasyStatblocks"].onResolved(() => {
-                this.contentEl.removeClasses([
-                    "waiting-for-bestiary",
-                    "is-loading"
-                ]);
-                loading.detach();
-                this.ui = new Builder({
-                    target: this.contentEl,
-                    props: {
-                        plugin: this.plugin
-                    }
-                });
-                unload();
-            });
-        } else {
+        const mount = () => {
             this.ui = new Builder({
                 target: this.contentEl,
-                props: {
-                    plugin: this.plugin
-                }
+                props: { plugin: this.plugin }
             });
+        };
+        if (!this.plugin.indexingSyncedBestiary) {
+            mount();
+            return;
         }
+
+        this.contentEl.addClasses(["waiting-for-bestiary", "is-loading"]);
+        const loading = this.contentEl.createEl("p", {
+            text: "Waiting for Fantasy Statblocks Bestiary..."
+        });
+        this.stopWaitingForBestiary = this.plugin.bestiaryCatalogue.subscribe(() => {
+            if (this.plugin.indexingSyncedBestiary) return;
+            this.stopWaitingForBestiary?.();
+            this.stopWaitingForBestiary = undefined;
+            this.contentEl.removeClasses(["waiting-for-bestiary", "is-loading"]);
+            loading.detach();
+            mount();
+        });
     }
     async onClose() {
+        this.stopWaitingForBestiary?.();
+        this.stopWaitingForBestiary = undefined;
         this.stopSavingDraft.forEach((stop) => stop());
+        this.stopSavingDraft = [];
         this.ui?.$destroy();
+        this.ui = undefined;
     }
     getDisplayText(): string {
         return "Encounter Builder";

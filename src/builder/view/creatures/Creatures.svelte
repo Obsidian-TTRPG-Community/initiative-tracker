@@ -14,7 +14,7 @@
     import validateBuilder from "../../stores/filter/generated-filter-validator";
 
     const table = getContext<BuiltTableStore>("table");
-    const { sortDir, allHeaders } = table;
+    const { sortDir, allHeaders, creatures } = table;
     const filterStore = getContext<BuiltFilterStore>("filters");
     const { filtered, layout } = filterStore;
     const plugin = getContext<InitiativeTracker>("plugin");
@@ -172,7 +172,7 @@
 {/if}
 
 {#if !$filtered.length}
-    <p class="no-creatures">{plugin.bestiary.length ? 'No creatures match your filters.' : 'No bestiary creatures available.'}</p>
+    <p class="no-creatures">{$creatures.length ? 'No creatures match your filters.' : 'No bestiary creatures available.'}</p>
 {:else if $allHeaders.length}
     <div class="bestiary-scroll" role="region" aria-label="Bestiary results" tabindex="0">
     <table>
