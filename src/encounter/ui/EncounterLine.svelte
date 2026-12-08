@@ -4,7 +4,8 @@
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
     import { START_ENCOUNTER } from "src/utils";
-    import { Creature } from "src/utils/creature";
+    import type { Creature } from "src/utils/creature";
+    import { expandEncounterCreatures } from "../encounter-creatures";
     import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
 
@@ -39,14 +40,7 @@
         new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);
     };
     const open = () => {
-        const creatures: Creature[] = [...creatureMap]
-            .map(([creature, number]) => {
-                if (isNaN(Number(number)) || number < 1) return [creature];
-                return [...Array(number).keys()].map((v) =>
-                    Creature.new(creature)
-                );
-            })
-            .flat();
+        const creatures = expandEncounterCreatures(creatureMap);
 
         return plugin.startEncounter({
             creatures: creatures.map((c) => c.toJSON()),
@@ -67,14 +61,7 @@
         if (!plugin.view) {
             await plugin.addTrackerView();
         }
-        const creatures: Creature[] = [...creatureMap]
-            .map(([creature, number]) => {
-                if (isNaN(Number(number)) || number < 1) return [creature];
-                return [...Array(number).keys()].map((v) =>
-                    Creature.new(creature)
-                );
-            })
-            .flat();
+        const creatures = expandEncounterCreatures(creatureMap);
         tracker.add(plugin, rollHP, ...creatures);
     };
 

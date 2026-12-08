@@ -376,6 +376,42 @@ export async function runEncounterPersistenceChecks(page, url, check) {
         rows: [[1, 20, true, "4d6+4"], [1, 0, false, "4d6+4"], [1, 7, false, "4d6+4"], [1, 20, true, "4d6+4"]] });
     check("statblock averages become fixed HP and explicit HP overrides retain their own copy and maximum");
 
+    const lateBestiary = await page.evaluate(() => {
+        const { Creature, expandEncounterCreatures, parser, plugin } = fixture;
+        const original = plugin.getCreatureFromBestiary;
+        let available = false;
+        plugin.getCreatureFromBestiary = name => available && name === "Myla"
+            ? new Creature({ name, hp: 20, hit_dice: "4d6+4" })
+            : undefined;
+        try {
+            const preview = parser.parseRawCreature({ 1: { creature: "Myla", ally: true } }, false).creature;
+            const override = parser.parseRawCreature({ 1: { creature: "Myla", hp: 0, baseColor: "#abc123" } }, true).creature;
+            const quantities = new Map([[preview, 3], [override, 2]]);
+            const definitions = [
+                { 2: "Myla" },
+                { 1: { creature: "Myla", hp: 0 } },
+                { 1: { creature: "Myla", hp: 7 } },
+            ];
+            const forward = parser.parseRawCreatures(definitions, false);
+            const reverse = parser.parseRawCreatures([...definitions].reverse(), false);
+            available = true;
+            const result = expandEncounterCreatures(quantities);
+            return {
+                matched: [forward, reverse].map(map => expandEncounterCreatures(map).map(row => row.hp).sort((a, b) => a - b)),
+                quantity: [...quantities.values()],
+                previewHP: preview.hp,
+                unique: new Set(result.map(row => row.id)).size,
+                rows: result.map(row => [row.hp, row.friendly, row.rollHP, row.hit_dice, row.baseColor ?? null]),
+            };
+        } finally {
+            plugin.getCreatureFromBestiary = original;
+        }
+    });
+    assert.deepEqual(lateBestiary, { matched: [[0, 7, 20, 20], [0, 7, 20, 20]], quantity: [3, 2], previewHP: 0, unique: 5,
+        rows: [[20, true, false, "4d6+4", null], [20, true, false, "4d6+4", null], [20, true, false, "4d6+4", null],
+            [0, false, false, "4d6+4", "#ABC123"], [0, false, false, "4d6+4", "#ABC123"]] });
+    check("encounter launch refreshes only missing bestiary rows and uses the existing quantities and overrides");
+
     const rolledHP = await page.evaluate(() => {
         const { Creature, plugin, tracker } = fixture;
         const original = [plugin.canUseDiceRoller, plugin.getRoller, plugin.data.rollHP];
