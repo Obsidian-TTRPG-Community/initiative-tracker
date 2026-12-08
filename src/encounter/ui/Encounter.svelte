@@ -56,12 +56,7 @@
         new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);
     };
 
-    const open = async () => {
-        if (!plugin.view) {
-            await plugin.addTrackerView();
-        }
-
-        const view = plugin.view;
+    const open = () => {
         const creatures: Creature[] = [...creatureMap]
             .map(([creature, number]) => {
                 if (isNaN(Number(number)) || number < 1) return [creature];
@@ -84,7 +79,7 @@
         for (const creature of [...playersForEncounter, ...creatures]) {
             transformedCreatures.push(creature.toJSON());
         }
-        tracker.new(plugin, {
+        return plugin.startEncounter({
             creatures: transformedCreatures,
             name,
             round: 1,
@@ -93,8 +88,7 @@
             roll: true,
             rollHP,
             newLog: true
-        }, { useSavedRoster });
-        plugin.app.workspace.revealLeaf(view.leaf);
+        }, useSavedRoster);
     };
 
     const addButton = (node: HTMLElement) => {

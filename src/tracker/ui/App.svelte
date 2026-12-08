@@ -19,10 +19,11 @@
     tracker.setData(plugin.data, plugin.app.workspace);
     tracker.setLogger(new Logger(plugin));
     if (plugin.data.state) {
-        plugin.restoreBattle(plugin.data.state, false);
+        const saved = plugin.data.state;
+        plugin.restoreBattle(plugin.startingEncounter ? { ...saved, roll: false, rollHP: false } : saved, false);
     } else {
         tracker.setParty(plugin.data.defaultParty, plugin);
-        tracker.roll(plugin);
+        if (!plugin.startingEncounter) tracker.roll(plugin);
     }
 
     let library: "save" | "load" | null = null;
