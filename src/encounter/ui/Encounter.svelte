@@ -3,7 +3,7 @@
     import { getRpgSystem, DICE, RANDOM_HP, START_ENCOUNTER } from "src/utils";
 
     import type { Creature } from "src/utils/creature";
-    import { expandEncounterCreatures } from "../encounter-creatures";
+    import { expandEncounterCreatures, getEncounterEnemies } from "../encounter-creatures";
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
     import type { CreatureState } from "src/types/creatures";
@@ -51,7 +51,7 @@
         }
     }
 
-    $: difficulty = rpgSystem.getEncounterDifficulty(creatureMap, playerLevels);
+    $: difficulty = rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
 
     const openButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);

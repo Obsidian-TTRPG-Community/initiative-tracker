@@ -10,7 +10,7 @@
         START_ENCOUNTER
     } from "src/utils";
     import type { Creature } from "src/utils/creature";
-    import { expandEncounterCreatures } from "../encounter-creatures";
+    import { expandEncounterCreatures, getEncounterEnemies } from "../encounter-creatures";
     import CreatureComponent from "./Creature.svelte";
     import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
@@ -51,7 +51,7 @@
         }
     }
 
-    $: difficulty = rpgSystem.getEncounterDifficulty(creatureMap, playerLevels);
+    $: difficulty = rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
 
     const open = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
