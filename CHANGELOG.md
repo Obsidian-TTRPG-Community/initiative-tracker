@@ -1,6 +1,8 @@
 # Changelog
 
-## 13.1.0
+All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+
+## [13.1.0](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.0.21...13.1.0) (2026-12-08)
 
 This update brings the Community Edition work into the original Initiative Tracker. Existing original installations upgrade in place under the same plugin ID.
 
@@ -17,8 +19,6 @@ This update brings the Community Edition work into the original Initiative Track
 - Bestiary headers use text or numeric sorting. Older scripted headers keep their saved text for reference and sort by the linked field.
 - Tracker options and section names appear in Settings search on Obsidian 1.13 and newer. This release requires **Obsidian 1.7.4**.
 - Community Edition users can switch by making a one-time manual copy of their settings and encounters. See the [migration steps](README.md#switching-from-community-edition).
-
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
 ## [13.0.21](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.0.20...13.0.21) (2026-04-12)
 
