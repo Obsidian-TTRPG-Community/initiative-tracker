@@ -2,9 +2,9 @@
 
 Run tabletop combat from your Obsidian session notes. Prepare an encounter, enter the party’s initiative rolls, and keep hit points, armour class, conditions and turn order together as you play.
 
-**Jeremy Valentine (Javalent)** created Initiative Tracker. **Coz** now maintains it with the **Obsidian TTRPG Community**.
+**Jeremy Valentine (Javalent)** created Initiative Tracker. The **Obsidian TTRPG Community** now maintains it.
 
-[Obsidian directory](https://community.obsidian.md/plugins/initiative-tracker) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues)
+[Obsidian directory](https://community.obsidian.md/plugins/initiative-tracker) · [Switching from Community Edition](#switching-from-community-edition) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues)
 
 ## Install or update
 
@@ -50,7 +50,7 @@ For bugs and feature requests, use the [Initiative Tracker issue list](https://g
 
 ## Switching from Community Edition
 
-If your campaign is in Community Edition, install Initiative Tracker 13.1.0 or later, disable both trackers and quit Obsidian. In your vault’s configuration folder (usually `.obsidian/`), back up each edition’s existing `data.json` separately. Copy `plugins/coz-initiative-tracker/data.json` into `plugins/initiative-tracker/` only if you want to replace the destination’s saved game. Reopen Obsidian, enable only Initiative Tracker and check your party and encounters.
+If your campaign is in the Community Edition, install Initiative Tracker 13.1.0 or later, disable both trackers and quit Obsidian. In your vault’s configuration folder (usually `.obsidian/`), back up each edition’s existing `data.json` separately. Copy `plugins/coz-initiative-tracker/data.json` into `plugins/initiative-tracker/` only if you want to replace the destination’s saved game. Reopen Obsidian, enable only Initiative Tracker and check your party and encounters.
 
 ## Development
 
