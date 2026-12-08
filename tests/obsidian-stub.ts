@@ -39,6 +39,17 @@ document.addEventListener("mouseover", (event) => {
     }, Number(target.dataset.tooltipDelay) || 0);
 });
 document.addEventListener("mouseout", hideTooltip);
+export class Scope {
+    private keys = new Map<string, (event: KeyboardEvent) => unknown>();
+    constructor(private parent?: Scope) {}
+    register(_modifiers: string[], key: string, handler: (event: KeyboardEvent) => unknown) {
+        this.keys.set(key, handler);
+    }
+    handleKey(event: KeyboardEvent): unknown {
+        const handler = this.keys.get(event.key);
+        return handler ? handler(event) : this.parent?.handleKey(event);
+    }
+}
 export class Events { on() {} off() {} trigger() {} }
 export class TFile {}
 export class EditorSuggest<T> {

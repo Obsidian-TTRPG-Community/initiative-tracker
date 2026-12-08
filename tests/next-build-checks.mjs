@@ -119,6 +119,56 @@ export async function runNextBuildChecks(page, url, out, check) {
     });
     check("damage logs each new automatic condition once and respects manual, disabled, unknown and per-target outcomes");
 
+    await page.evaluate(() => {
+        const { Creature, plugin, tracker } = fixture;
+        plugin.app.scope.register([], "Escape", event => {
+            if (event.target instanceof HTMLElement && event.target.matches(".condition-control input")) event.target.blur();
+        });
+        tracker.set([new Creature({name:"Picker Target",hp:11}), new Creature({name:"Picker Bystander",hp:12})]);
+    });
+    const targetHealth = page.getByRole("button", {name:"Adjust health: Picker Target"});
+    const openPicker = async () => {
+        await targetHealth.click();
+        await page.getByRole("dialog", {name:"Health: Picker Target"}).getByRole("button", {name:"Apply effect…"}).click();
+    };
+    const statusPanel = page.getByRole("dialog", {name:"Apply effect",exact:true});
+    const conditionField = statusPanel.getByRole("combobox", {name:"Condition",exact:true});
+    const choices = statusPanel.getByRole("listbox", {name:"Available conditions"});
+    await openPicker();
+    await conditionField.click();
+    await choices.waitFor();
+    assert.equal(await choices.getByRole("option").count(),16);
+    await page.screenshot({path:path.join(out,"desktop-condition-choices.png")});
+    await conditionField.fill("Bli");
+    await conditionField.press("Escape");
+    await choices.waitFor({state:"hidden"});
+    assert.equal(await statusPanel.isVisible(),true);
+    assert.equal(await conditionField.inputValue(),"Bli");
+    await conditionField.press("Escape");
+    await statusPanel.waitFor({state:"hidden"});
+
+    await openPicker();
+    await statusPanel.getByLabel("Damage per target").press("Tab");
+    assert.equal(await conditionField.evaluate(input => document.activeElement===input),true);
+    await choices.waitFor();
+    await conditionField.pressSequentially("Bli");
+    assert.deepEqual(await choices.getByRole("option").allTextContents(),["Blinded"]);
+    await conditionField.press("ArrowDown");
+    assert.equal(await choices.getByRole("option",{selected:true}).innerText(),"Blinded");
+    await conditionField.press("Enter");
+    assert.equal(await conditionField.inputValue(),"Blinded");
+    await choices.waitFor({state:"hidden"});
+    await statusPanel.getByRole("button",{name:"Add to effect",exact:true}).click();
+    await conditionField.fill("Custom mark");
+    await choices.waitFor({state:"hidden"});
+    await conditionField.press("Enter");
+    await statusPanel.getByRole("button",{name:"Apply",exact:true}).click();
+    assert.deepEqual(await page.evaluate(() => fixture.tracker.getOrderedCreatures()
+        .map(row => [row.name,row.hp,[...row.status].map(status=>status.name)]).sort()), [
+            ["Picker Bystander",12,[]], ["Picker Target",11,["Blinded","Custom mark"]]
+        ]);
+    check("desktop condition choices open on first click or Tab, filter, dismiss and apply full and custom names to one target");
+
     await page.evaluate(()=>{
         fixture.tracker.set([fixture.first,fixture.second]);fixture.first.hp=5;fixture.second.hp=6;
         fixture.tracker.openEffect(fixture.first);fixture.tracker.setUpdate(fixture.second);
