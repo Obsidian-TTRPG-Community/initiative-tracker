@@ -1,5 +1,12 @@
 # Changelog
 
+## [13.1.0](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.0.21...13.1.0) (2026-12-08)
+
+
+### Features
+
+* bring Community Edition improvements to Initiative Tracker ([6020cc8](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/6020cc8ee205586b914bd2f59ff99da37b64fc84))
+
 ## 13.1.0
 
 This update brings the Community Edition work into the original Initiative Tracker. Existing original installations upgrade in place under the same plugin ID.
