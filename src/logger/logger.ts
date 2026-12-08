@@ -177,30 +177,16 @@ export default class Logger {
                             -1 * message.hp
                         ).toString()} temporary HP`
                     );
-                } else if (message.max) {
-                    if (message.hp < 0) {
-                        perCreature.push(
-                            `${message.name} took ${(
-                                -1 * message.hp
-                            ).toString()} max HP damage${
-                                message.unc ? " and died" : ""
-                            }`
-                        );
-                    } else {
-                        perCreature.push(
-                            `${
-                                message.name
-                            } gained ${message.hp.toString()} max HP`
-                        );
-                    }
                 } else if (message.hp < 0) {
-                    perCreature.push(
-                        `${message.name} took ${(
-                            -1 * message.hp
-                        ).toString()} damage${
-                            message.unc ? " and was knocked unconscious" : ""
-                        }`
-                    );
+                    const damage = message.max ? "max HP damage" : "damage";
+                    perCreature.push(`${message.name} took ${-message.hp} ${damage}`);
+                    if (message.automaticCondition) {
+                        perCreature.push(message.automaticCondition.knockedUnconscious
+                            ? "and was knocked unconscious"
+                            : `and took ${message.automaticCondition.name} status`);
+                    }
+                } else if (message.max) {
+                    perCreature.push(`${message.name} gained ${message.hp} max HP`);
                 } else if (message.hp > 0) {
                     perCreature.push(
                         `${
