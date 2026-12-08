@@ -311,4 +311,15 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     });
     assert.deepEqual(edited, { afterHpEdit: "Wolf 2", afterAlias: "Shadowfang", afterClear: "Wolf 2", peer: "Wolf 1", hp: 9 });
     check("HP-only edits keep the suffix, renaming starts from the new alias, and a cleared alias falls back to the creature name");
+
+    const restoredModifiers = await page.evaluate(() => {
+        const { Creature, plugin, tracker } = fixture;
+        const modifiers = [[4], [4, -1], 0];
+        const creatures = modifiers.map((modifier, index) =>
+            new Creature({ name: "Modifier " + index, modifier }).toJSON());
+        tracker.new(plugin, { creatures }, { useSavedRoster: true, persist: false });
+        return tracker.getEncounterState().creatures.map(creature => creature.modifier);
+    });
+    assert.deepEqual(restoredModifiers, [[4], [4, -1], 0]);
+    check("battle restore preserves one-part and multi-part modifier arrays and scalar zero");
 }

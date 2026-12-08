@@ -1,8 +1,8 @@
 <script lang="ts">
-    import { ButtonComponent, Platform, TFile } from "obsidian";
+    import { ButtonComponent, Notice, Platform, TFile } from "obsidian";
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
-    import { Creature } from "src/utils/creature";
+    import { Creature, parseInitiativeModifier } from "src/utils/creature";
     import { createEventDispatcher } from "svelte";
     import { writable } from "svelte/store";
     import Create from "./Create.svelte";
@@ -17,9 +17,62 @@
     let rollHP = plugin.data.rollHP;
 
     const adding = writable<Array<[Creature, number]>>([]);
-    const editing = writable<Creature>(creature);
-    const originalName = creature?.getBaseName();
+    const draft = creature && Object.assign(new Creature({}), creature);
+    const editing = writable<Creature>(draft);
+    const originalHP = creature?.hp;
+    const originalInitiative = creature?.initiative;
+    let modifier = JSON.stringify(creature?.modifier ?? 0);
     let displayName = typeof creature?.display === "string" ? creature.display : "";
+
+    function saveEdit(): boolean {
+        if (!$tracker.includes(creature)) {
+            new Notice("This combatant is no longer in the current encounter.");
+            return false;
+        }
+        const parsedModifier = parseInitiativeModifier(modifier);
+        if (parsedModifier === undefined) {
+            new Notice("Enter a numeric initiative modifier or an array of numbers.");
+            return false;
+        }
+        const selectedBestiaryEntry = $editing !== draft;
+        const changedHP = selectedBestiaryEntry || $editing.hp !== originalHP;
+        if (!$editing.name?.trim() || !Number.isFinite($editing.initiative) ||
+            (changedHP && (!Number.isFinite($editing.hp) || $editing.hp < 0))) {
+            new Notice("Enter a name, valid HP and initiative.");
+            return false;
+        }
+
+        const previousName = creature.getBaseName();
+        if (selectedBestiaryEntry) {
+            creature.creature = $editing.creature;
+            creature.note = $editing.note;
+            creature.path = $editing.path;
+            creature["statblock-link"] = $editing["statblock-link"];
+            creature.source = $editing.source;
+            creature.level = $editing.level;
+            creature.cr = $editing.cr;
+            creature.xp = $editing.xp;
+        }
+        if (changedHP) {
+            creature.hp = creature.max = creature.current_max = $editing.hp;
+        }
+        if (selectedBestiaryEntry || $editing.dirty_ac) {
+            creature.current_ac = creature.ac = $editing.ac;
+            creature.dirty_ac = false;
+        }
+        if (selectedBestiaryEntry || $editing.initiative !== originalInitiative) {
+            creature.initiative = $editing.initiative;
+        }
+        creature.name = $editing.name;
+        creature.display = displayName.trim() ? displayName : undefined;
+        creature.modifier = parsedModifier;
+        creature.hit_dice = $editing.hit_dice;
+        creature.static = $editing.static;
+        creature.hidden = $editing.hidden;
+        creature.friendly = $editing.friendly;
+        tracker.replace(creature, creature, previousName);
+        return true;
+    }
 
     const cancel = (node: HTMLElement) => {
         new ButtonComponent(node)
@@ -36,16 +89,7 @@
             .onClick(async () => {
                 if (!$adding.length && !isEditing && !Platform.isMobile) return;
                 if (isEditing) {
-                    if ($editing.hp != creature.max) {
-                        creature.max = creature.current_max = $editing.hp;
-                    }
-                    if (creature.dirty_ac) {
-                        creature.current_ac = $editing.ac;
-                        creature.dirty_ac = false;
-                    }
-
-                    $editing.display = displayName.trim() ? displayName : undefined;
-                    tracker.replace(creature, $editing, originalName);
+                    if (!saveEdit()) return;
                 } else {
                     const creatures = $adding.flatMap(([creature, amount]) => {
                         return [...Array(amount).keys()].map((k) =>
@@ -55,17 +99,20 @@
 
                     tracker.add(plugin, rollHP, ...creatures);
                 }
-                if (creature?.player && creature?.path) {
-                    const file = await plugin.app.vault.getAbstractFileByPath(
-                        creature.path
-                    );
-                    if (file && file instanceof TFile)
-                        plugin.app.fileManager.processFrontMatter(file, (f) => {
-                            f.ac = creature.ac;
-                            f.hp = creature.max;
-                            f.level = creature.level;
-                            f.modifier = creature.modifier;
-                        });
+                if (creature?.player && creature.path && $editing === draft) {
+                    const file = plugin.app.vault.getAbstractFileByPath(creature.path);
+                    if (file instanceof TFile) {
+                        try {
+                            await plugin.app.fileManager.processFrontMatter(file, (f) => {
+                                f.ac = creature.ac;
+                                f.hp = creature.max;
+                                f.level = creature.level;
+                                f.modifier = creature.modifier;
+                            });
+                        } catch (error) {
+                            plugin.reportFailure("Could not update the linked player note. The tracker was updated.", error);
+                        }
+                    }
                 }
                 dispatch("close");
             });
@@ -80,7 +127,7 @@
         class="initiative-tracker-creator"
         class:editing={isEditing || Platform.isMobile}
     >
-        <Create {plugin} {editing} {adding} {isEditing} bind:displayName />
+        <Create {plugin} {editing} {adding} {isEditing} bind:displayName bind:modifier />
         {#if !isEditing && !Platform.isMobile}
             <div class="creator-list">
                 <List {adding} {editing} {rollHP} />

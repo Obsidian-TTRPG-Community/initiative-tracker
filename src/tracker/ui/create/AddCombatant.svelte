@@ -2,7 +2,7 @@
     import { setContext, createEventDispatcher } from 'svelte';
     import { get } from 'svelte/store';
     import type InitiativeTracker from 'src/main';
-    import { Creature } from 'src/utils/creature';
+    import { Creature, isInitiativeModifier } from 'src/utils/creature';
     import { sharesInitiative } from 'src/utils/shared-initiative';
     import { tracker } from '../../stores/tracker';
     import NumberEntry from 'src/ui/NumberEntry.svelte';
@@ -23,7 +23,7 @@
         error = '';
         let mod: number | number[];
         try { mod = JSON.parse(modifier); } catch { error = 'Enter a numeric initiative modifier (or an array of numbers).'; return; }
-        if (!(typeof mod === 'number' && Number.isFinite(mod)) && !(Array.isArray(mod) && mod.length && mod.every(v => typeof v === 'number' && Number.isFinite(v)))) { error = 'Enter valid initiative modifiers.'; return; }
+        if (!isInitiativeModifier(mod)) { error = 'Enter valid initiative modifiers.'; return; }
         const count = role === 'player' ? 1 : Number(quantity);
         if (!name.trim() || !String(hp ?? '').trim() || !Number.isFinite(Number(hp)) || Number(hp) < 0 || !ac.trim() ||
             !Number.isSafeInteger(count) || count < 1 || count > 1000 ||

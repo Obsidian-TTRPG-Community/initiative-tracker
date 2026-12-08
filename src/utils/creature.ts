@@ -29,6 +29,18 @@ export function parsePlayerLevel(level: unknown): number | undefined {
         : undefined;
 }
 
+export function isInitiativeModifier(value: unknown): value is number | number[] {
+    return Number.isFinite(value) ||
+        (Array.isArray(value) && value.length > 0 && value.every(Number.isFinite));
+}
+
+export function parseInitiativeModifier(text: string): number | number[] | undefined {
+    try {
+        const value: unknown = JSON.parse(text);
+        if (isInitiativeModifier(value)) return value;
+    } catch { /* The field can contain incomplete input. */ }
+}
+
 function readCreatureModifier(value: unknown): number | number[] | undefined {
     if (Array.isArray(value) &&
         value.every((part: unknown): part is number => typeof part === "number")) {
@@ -75,13 +87,10 @@ export class Creature {
     cr: string | number;
     path: string;
     setModifier(modifier: number[] | number) {
-        if (modifier) {
-            if (Array.isArray(modifier)) {
-                this.modifier = [...modifier];
-            }
-            if (!isNaN(Number(modifier))) {
-                this.modifier = Number(modifier);
-            }
+        if (Array.isArray(modifier)) {
+            this.modifier = [...modifier];
+        } else if ((modifier || modifier === 0) && !isNaN(Number(modifier))) {
+            this.modifier = Number(modifier);
         }
         this.modifier = this.modifier ?? 0;
     }
