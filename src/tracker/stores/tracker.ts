@@ -774,6 +774,24 @@ function createTracker() {
 
         ordered,
 
+        reorder: (order: Creature[], droppedId: string) => {
+            const current = get(ordered);
+            const index = order.findIndex((creature) => creature.id === droppedId);
+            const members = new Set(order);
+            // A drag started on a different roster cannot overwrite the current battle.
+            if (index < 0 || order.length !== current.length || members.size !== current.length ||
+                current.some((creature) => !members.has(creature)) ||
+                current.every((creature, position) => creature === order[position])) return;
+
+            updateAndSave(() => {
+                const dropped = order[index];
+                dropped.initiative = (order[index + 1] ?? order[index - 1]).initiative;
+                logNewInitiative(dropped);
+                order.forEach((creature, position) => { creature.manualOrder = position; });
+                return order;
+            });
+        },
+
         add: async (
             plugin: InitiativeTracker,
             roll: boolean = plugin.data.rollHP,

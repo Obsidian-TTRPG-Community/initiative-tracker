@@ -265,4 +265,43 @@ export async function runCommunityChecks(page, browser, url, out, check) {
     await desktopName.press('Shift+F10');
     assert.ok(await page.evaluate(()=>lastMenu.some(item=>item.title==='Apply effect…')));
     check('desktop uses right-click or Shift+F10 for actions and leaves row controls usable with drag locked');
+
+    await page.evaluate(() => {
+        const { Creature, plugin, tracker } = fixture;
+        const creatures = [
+            new Creature({ id: 'first', name: 'First', hp: 10 }, 18),
+            new Creature({ id: 'second', name: 'Second', hp: 10, active: true }, 14),
+            new Creature({ id: 'third', name: 'Third', hp: 10 }, 10),
+        ];
+        tracker.new(plugin, { round: 3, state: true, creatures: creatures.map((creature) => creature.toJSON()) }, { useSavedRoster: true });
+        const trigger = plugin.app.workspace.trigger;
+        window.reorderSaves = 0;
+        plugin.app.workspace.trigger = (name, snapshot) => {
+            if (name === 'initiative-tracker:save-state') window.reorderSaves++;
+            trigger(name, snapshot);
+        };
+    });
+    await page.getByLabel('Unlock creature order', { exact: true }).click();
+    const first = page.locator('tr.initiative-tracker-creature').filter({ has: page.getByRole('button', { name: 'Open statblock: First', exact: true }) });
+    await first.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => window.reorderSaves), 0);
+    await first.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.reorderSaves === 1);
+    const persisted = await page.evaluate(() => {
+        const { tracker, plugin } = fixture;
+        const data = JSON.parse(localStorage.getItem('beta-fixture'));
+        const rows = (snapshot) => snapshot.creatures.map(({ id, initiative, manualOrder }) => [id, initiative, manualOrder]);
+        const before = rows(data.state);
+        tracker.new(plugin, data.state, { useSavedRoster: true, persist: false });
+        const restored = tracker.getEncounterState();
+        return { before, after: rows(restored), active: restored.creatures.find((creature) => creature.active)?.id, round: restored.round };
+    });
+    const moved = [['second', 14, 0], ['first', 10, 1], ['third', 10, 2]];
+    assert.deepEqual(persisted, { before: moved, after: moved, active: 'second', round: 3 });
+    check('keyboard drag saves the order and initiatives once, and reopening the battle retains the active turn');
 }

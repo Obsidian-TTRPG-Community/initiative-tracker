@@ -3,8 +3,8 @@
 
     import CreatureTemplate from "./Creature.svelte";
 
-    import { AC, DICE, HP, META_MODIFIER } from "src/utils";
-    import { Creature, getId } from "src/utils/creature";
+    import { AC, DICE, HP } from "src/utils";
+    import type { Creature } from "src/utils/creature";
     import { createEventDispatcher } from "svelte";
     import { dndzone } from "svelte-dnd-action";
     import { flip } from "svelte/animate";
@@ -17,9 +17,8 @@
     const plugin = getContext<InitiativeTracker>("plugin");
     const { state, ordered, dragEnabled, data } = tracker;
 
-    $: items = [...$ordered].map((c) => {
-        return { creature: c, id: c.id };
-    });
+    const dragItems = (creatures: Creature[]) => creatures.map((creature) => ({ creature, id: creature.id }));
+    $: items = dragItems($ordered);
     $: showBaseColorColumn = $data?.showBaseColorColumn ?? true;
 
     const dispatch = createEventDispatcher();
@@ -42,27 +41,8 @@
     function handleDndFinalize(
         e: CustomEvent<GenericDndEvent<{ creature: Creature; id: string }[]>>
     ) {
-        if (e.detail.items.length > 1) {
-            let dropped = e.detail.items.find(
-                ({ id }) => id == e.detail.info.id
-            );
-            const index = e.detail.items.findIndex(
-                (c) => c.id == e.detail.info.id
-            );
-            if (index == e.detail.items.length - 1) {
-                dropped.creature.initiative =
-                    e.detail.items[index - 1].creature.initiative;
-            } else {
-                dropped.creature.initiative =
-                    e.detail.items[index + 1].creature.initiative;
-            }
-            tracker.logNewInitiative(dropped.creature);
-        }
-        items = e.detail.items;
-        $tracker = [...items.map(({ creature }, i) => {
-            creature.manualOrder = i;
-            return creature;
-        })];
+        tracker.reorder(e.detail.items.map(({ creature }) => creature), e.detail.info.id);
+        items = dragItems($ordered);
     }
 
     const diceIcon = (node: HTMLElement) => {
