@@ -47,6 +47,7 @@ type CreatureUpdate = {
     set_max_hp?: number;
 };
 type CreatureUpdates = { creature: Creature; change: CreatureUpdate };
+type LoggedCreatureUpdate = CreatureUpdates & { message: UpdateLogMessage };
 const modifier = Platform.isMacOS ? "Meta" : "Control";
 
 function reportLogFailure(error: unknown) {
@@ -299,6 +300,28 @@ function createTracker() {
             return performCreatureUpdate(creatures, ...updates);
         });
 
+    const applyLoggedUpdates = (...updates: LoggedCreatureUpdate[]) => {
+        const before = updates.map(({ creature }) => ({
+            hp: creature.hp, automaticCondition: creature.autoUnconsciousName
+        }));
+        updateCreatures(...updates);
+        const messages = updates.map(({ creature, message }, index) => {
+            const applied = creature.autoUnconsciousName;
+            if (message.hp < 0 && !message.temp && creature.hp <= 0 &&
+                applied && applied !== before[index].automaticCondition) {
+                const condition = [...creature.status].find(status => status.name === applied);
+                if (condition) {
+                    message.automaticCondition = {
+                        name: formatCondition(condition),
+                        knockedUnconscious: before[index].hp > 0 && condition.name === "Unconscious"
+                    };
+                }
+            }
+            return message;
+        });
+        _logger?.logUpdate(messages);
+    };
+
     const getEncounterState = (): InitiativeViewState => {
         const active = get($state);
         return {
@@ -434,12 +457,10 @@ function createTracker() {
             const { creature } = session;
             const hp = heal ? amount : -amount;
             quickHealth.set(null);
-            _logger?.logUpdate([{
+            applyLoggedUpdates({ creature, change: { hp }, message: {
                 name: creature.getName(), hp, temp: false, max: false,
-                status: null, remove_status: null, saved: false,
-                unc: creature.hp <= 0, ac: null, ac_add: false
-            }]);
-            updateCreatures({ creature, change: { hp } });
+                status: null, remove_status: null, saved: false, ac: null, ac_add: false
+            } });
             return true;
         },
         dragEnabled,
@@ -564,8 +585,7 @@ function createTracker() {
                 if ([...updatingCreatures.values()].some((entry) => !isValidHpMultiplier(entry.customMod))) {
                     return updatingCreatures;
                 }
-                const messages: UpdateLogMessage[] = [];
-                const updates: CreatureUpdates[] = [];
+                const updates: LoggedCreatureUpdate[] = [];
 
                 updatingCreatures.forEach((entry, creature) => {
                     const targetAmount = healing && entry.amount?.trim() ? `-${entry.amount}` : toAddString;
@@ -583,7 +603,6 @@ function createTracker() {
                         status: null,
                         remove_status: null,
                         saved: false,
-                        unc: false,
                         ac: null,
                         ac_add: false
                     };
@@ -607,9 +626,6 @@ function createTracker() {
                             change.max = toAdd;
                         }
                         change.hp = toAdd;
-                        if (creature.hp <= 0) {
-                            message.unc = true;
-                        }
                     }
                     if (statuses.length) {
                         message.status = statuses.map(formatCondition);
@@ -642,11 +658,9 @@ function createTracker() {
                         }
                         message.ac = ac.slice(Number(ac.charAt(0) == "\\"));
                     }
-                    messages.push(message);
-                    updates.push({ creature, change });
+                    updates.push({ creature, change, message });
                 });
-                _logger?.logUpdate(messages);
-                updateCreatures(...updates);
+                applyLoggedUpdates(...updates);
                 updatingCreatures.clear();
                 return updatingCreatures;
             }),
@@ -947,67 +961,7 @@ function createTracker() {
             }),
 
         getOrderedCreatures: () => get(ordered),
-        logUpdate: (messages: UpdateLogMessage[]) => {
-            const toLog: string[] = [];
-            for (const message of messages) {
-                const perCreature: string[] = [];
-                if (message.hp) {
-                    if (message.temp) {
-                        perCreature.push(
-                            `${
-                                message.name
-                            } gained ${message.hp.toString()} temporary HP`
-                        );
-                    } else if (message.max) {
-                        if (message.hp < 0) {
-                            perCreature.push(
-                                `${message.name} took ${(
-                                    -1 * message.hp
-                                ).toString()} max HP damage${
-                                    message.unc ? " and died" : ""
-                                }`
-                            );
-                        } else {
-                            perCreature.push(
-                                `${message.name} gained ${(
-                                    -1 * message.hp
-                                ).toString()} max HP`
-                            );
-                        }
-                    } else if (message.hp < 0) {
-                        perCreature.push(
-                            `${message.name} took ${(
-                                -1 * message.hp
-                            ).toString()} damage${
-                                message.unc
-                                    ? " and was knocked unconscious"
-                                    : ""
-                            }`
-                        );
-                    } else if (message.hp > 0) {
-                        perCreature.push(
-                            `${
-                                message.name
-                            } was healed for ${message.hp.toString()} HP`
-                        );
-                    }
-                }
-                if (message.status) {
-                    if (perCreature.length) {
-                        perCreature.push("and");
-                    } else {
-                        perCreature.push(message.name);
-                    }
-                    if (message.saved) {
-                        perCreature.push(`saved against ${message.status}`);
-                    } else {
-                        perCreature.push(`took ${message.status} status`);
-                    }
-                }
-                toLog.push(perCreature.join(" "));
-            }
-            _logger?.log(`${toLog.join(". ")}.`);
-        },
+        logUpdate: (messages: UpdateLogMessage[]) => _logger?.logUpdate(messages),
         logNewInitiative,
         logFile: $logFile,
 

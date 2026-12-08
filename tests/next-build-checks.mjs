@@ -47,6 +47,78 @@ export async function runNextBuildChecks(page, url, out, check) {
     });
     assert.ok(Object.values(recovery).every(Boolean));check('automatic Unconscious provenance survives save/load; healing clears only automatic conditions, respecting opt-out and temp HP');
 
+    const damageLogs = await page.evaluate(() => {
+        const { Creature, tracker, plugin, log } = fixture;
+        const original = { autoStatus: plugin.data.autoStatus, unconsciousId: plugin.data.unconsciousId };
+        const unconscious = plugin.data.statuses.find(status => status.id === "Unconscious");
+        const configure = (autoStatus, unconsciousId = "Unconscious") => {
+            Object.assign(plugin.data, { autoStatus, unconsciousId });
+            tracker.setData(plugin.data);
+        };
+        const quick = (creature) => {
+            tracker.openQuickHealth(creature, document.body);
+            tracker.applyQuickHealth(2);
+            return log.at(-1)[0];
+        };
+        const effect = (creature, statuses = [], others = []) => {
+            tracker.openEffect(creature);
+            for (const other of others) tracker.setUpdate(other);
+            tracker.doUpdate("2", statuses, "");
+            return log.at(-1);
+        };
+        const read = (row, message) => [
+            row.hp, row.temp, [...row.status].map(status => status.name), row.autoUnconsciousName ?? null,
+            message.automaticCondition ? [message.automaticCondition.name, message.automaticCondition.knockedUnconscious] : null,
+            message.status
+        ];
+        const drop = new Creature({name:"Drop",hp:1}), shielded = new Creature({name:"Shielded",hp:1});
+        const manual = new Creature({name:"Manual",hp:1}), preExisting = new Creature({name:"Existing",hp:1});
+        const unknown = new Creature({name:"Unknown"}), off = new Creature({name:"Off",hp:1});
+        const configured = new Creature({name:"Configured",hp:1});
+        shielded.temp = 2;
+        preExisting.addCondition(unconscious);
+        tracker.set([drop, shielded, manual, preExisting, unknown, off, configured]);
+        try {
+            configure(true);
+            const dropFirst = read(drop, quick(drop));
+            const dropAgain = read(drop, quick(drop));
+            const appliedManual = read(manual, effect(manual, [unconscious])[0]);
+            const existing = read(preExisting, quick(preExisting));
+            const unknownFirst = read(unknown, effect(unknown)[0]);
+            const unknownAgain = read(unknown, effect(unknown)[0]);
+            configure(false);
+            const offFirst = read(off, quick(off));
+            const offAgain = read(off, quick(off));
+            configure(true);
+            const reenabledFirst = read(off, quick(off));
+            const reenabledAgain = read(off, quick(off));
+            configure(true, "Stunned");
+            const [first, second] = effect(configured, [], [shielded]);
+            return {
+                dropFirst, dropAgain, appliedManual, existing, unknownFirst, unknownAgain,
+                offFirst, offAgain, reenabledFirst, reenabledAgain,
+                configured: read(configured, first), shielded: read(shielded, second),
+            };
+        } finally {
+            configure(original.autoStatus, original.unconsciousId);
+        }
+    });
+    assert.deepEqual(damageLogs, {
+        dropFirst:[0,0,["Unconscious"],"Unconscious",["Unconscious",true],null],
+        dropAgain:[0,0,["Unconscious"],"Unconscious",null,null],
+        appliedManual:[0,0,["Unconscious"],null,null,["Unconscious"]],
+        existing:[0,0,["Unconscious"],null,null,null],
+        unknownFirst:[0,0,["Unconscious"],"Unconscious",["Unconscious",false],null],
+        unknownAgain:[0,0,["Unconscious"],"Unconscious",null,null],
+        offFirst:[0,0,[],null,null,null],
+        offAgain:[0,0,[],null,null,null],
+        reenabledFirst:[0,0,["Unconscious"],"Unconscious",["Unconscious",false],null],
+        reenabledAgain:[0,0,["Unconscious"],"Unconscious",null,null],
+        configured:[0,0,["Stunned"],"Stunned",["Stunned",false],null],
+        shielded:[1,0,[],null,null,null],
+    });
+    check("damage logs each new automatic condition once and respects manual, disabled, unknown and per-target outcomes");
+
     await page.evaluate(()=>{
         fixture.tracker.set([fixture.first,fixture.second]);fixture.first.hp=5;fixture.second.hp=6;
         fixture.tracker.openEffect(fixture.first);fixture.tracker.setUpdate(fixture.second);
