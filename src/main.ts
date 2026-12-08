@@ -67,9 +67,8 @@ export default class InitiativeTracker extends Plugin {
     }
 
     getInitiativeValue(modifier: number | number[] = 0): number {
-        const defaultIfNoResult =
-            Math.floor(Math.random() * 19 + 1) +
-            [modifier].flat().reduce((a, b) => a + b, 0);
+        const bonus = typeof modifier === "number" ? modifier : modifier.reduce((sum, part) => sum + part, 0);
+        const defaultIfNoResult = Math.floor(Math.random() * 19 + 1) + bonus;
         if (!this.canUseDiceRoller) {
             return defaultIfNoResult;
         }
@@ -77,8 +76,9 @@ export default class InitiativeTracker extends Plugin {
         if (typeof modifier == "number") {
             dice = dice.replace(/%mod\d?%/g, `${modifier}`);
         } else {
+            dice = dice.replace(/%mod%/g, `${bonus}`);
             for (let i = 0; i < modifier.length; i++) {
-                dice = dice.replace(`%mod${i + 1}%`, `${modifier[i]}`);
+                dice = dice.replaceAll(`%mod${i + 1}%`, `${modifier[i]}`);
             }
         }
         const roller = this.getRoller(dice);

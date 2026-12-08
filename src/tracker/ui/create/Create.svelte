@@ -11,7 +11,7 @@
 
     import { DICE } from "src/utils";
     import { SRDMonsterSuggestionModal } from "src/utils/suggester";
-    import { Creature } from "src/utils/creature";
+    import { Creature, parseInitiativeModifier } from "src/utils/creature";
     import type InitiativeTracker from "src/main";
     import type { Writable } from "svelte/store";
     import { equivalent } from "src/encounter";
@@ -27,10 +27,9 @@
     export let isEditing: boolean;
     export let displayName = "";
 
-    editing.subscribe((c) => {
-        if (!c) return;
-        creature = c;
-    });
+    export let modifier = "0";
+
+    $: if ($editing) creature = $editing;
 
     $: {
         if (Platform.isMobile) {
@@ -38,17 +37,6 @@
         }
     }
 
-    let modifier = JSON.stringify(creature.modifier ?? 0);
-    function updateModifier(value: string) {
-        modifier = value;
-        if (!isEditing) return;
-        try {
-            const parsed = JSON.parse(value);
-            if (Number.isFinite(parsed) || (Array.isArray(parsed) && parsed.length && parsed.every(Number.isFinite))) {
-                creature.modifier = parsed;
-            }
-        } catch { /* The text can be incomplete while typing. */ }
-    }
     const prior = modifier;
     const saveButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
@@ -155,10 +143,13 @@
         new ExtraButtonComponent(node)
             .setIcon(DICE)
             .setTooltip("Roll Initiative")
-            .onClick(async () => {
-                creature.initiative = await plugin.getInitiativeValue(
-                    creature.modifier
-                );
+            .onClick(() => {
+                const parsedModifier = parseInitiativeModifier(modifier);
+                if (parsedModifier === undefined) {
+                    new Notice("Enter a numeric initiative modifier or an array of numbers.");
+                    return;
+                }
+                creature.initiative = plugin.getInitiativeValue(parsedModifier);
             });
     };
     let nameInput: TextComponent, displayNameInput: HTMLInputElement;
@@ -169,19 +160,26 @@
     };
     let modal: SRDMonsterSuggestionModal;
     const createModal = () => {
+        if (isEditing && creature.player) return;
         modal = new SRDMonsterSuggestionModal(
             plugin.app,
             nameInput,
             plugin.bestiary
         );
-        modal.onSelect(async (selected) => {
+        modal.onSelect((selected) => {
             if (selected.item) {
-                creature = Creature.from(selected.item);
-
-                creature.initiative = await plugin.getInitiativeValue(
-                    creature.modifier
-                );
-                nameInput.setValue(creature.name);
+                const entry = Creature.from(selected.item);
+                if (isEditing) {
+                    entry.id = creature.id;
+                    entry.static = creature.static;
+                    entry.hidden = creature.hidden;
+                    entry.friendly = creature.friendly;
+                    $editing = entry;
+                }
+                entry.initiative = plugin.getInitiativeValue(entry.modifier);
+                creature = entry;
+                modifier = JSON.stringify(entry.modifier);
+                nameInput.setValue(entry.name);
             }
             modal.close();
         });
@@ -270,9 +268,9 @@
         </div>
         <div>
             <label for="add-mod">Modifier</label><NumberEntry label="Modifier" value={modifier} showLabel={false} decimal sign="minus" allowText
-                on:set={(event) => updateModifier(event.detail)}>
+                on:set={(event) => modifier = event.detail}>
             <input
-                value={modifier} on:input={(event) => updateModifier(event.currentTarget.value)}
+                bind:value={modifier}
                 id="add-mod"
                 type="text"
                 name="add-mod"
