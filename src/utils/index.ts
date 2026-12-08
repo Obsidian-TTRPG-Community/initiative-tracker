@@ -1,6 +1,6 @@
 import type InitiativeTracker from "src/main";
-import type { SRDMonster } from "src/types/creatures";
-import type { Creature } from "./creature";
+import type { HomebrewCreature, SRDMonster } from "src/types/creatures";
+import { Creature } from "./creature";
 import { DECIMAL_TO_VULGAR_FRACTION } from "./constants";
 import { setIcon } from "obsidian";
 
@@ -9,7 +9,7 @@ export * from "./icons";
 export * from "./conditions";
 export { getRpgSystem, RpgSystemSetting } from "./rpg-system";
 
-export function convertFraction(s: string | number): number {
+export function convertFraction(s: unknown): number {
     if (typeof s == "number") return s;
     if (typeof s != "string") return null;
     if (!s || s == "undefined" || !s.length) return 0;
@@ -42,10 +42,12 @@ export function crToString(cr: string | number): string {
 export function getFromCreatureOrBestiary<T>(
     plugin: InitiativeTracker,
     creature: Creature | SRDMonster,
-    getter: (creature: Creature | SRDMonster | null) => T
+    getter: (creature: HomebrewCreature | Creature | SRDMonster | null) => T
 ): T {
     const fromBase = getter(creature);
-    if (fromBase) return fromBase;
+    if (fromBase != null) return fromBase;
+    const original = creature instanceof Creature ? getter(creature.creature) : undefined;
+    if (original != null) return original;
     return getter(plugin.getCreatureFromBestiary(creature.name));
 }
 

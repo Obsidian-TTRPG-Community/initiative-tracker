@@ -1,7 +1,6 @@
 <script lang="ts">
     import {
         type BuiltFilterStore,
-        type FilterLayoutItem,
         FilterType,
         type LayoutItem,
         type OptionsFilterStore,
@@ -31,7 +30,7 @@
             <svelte:self layout={nested} />
         {/each}
     </div>
-{:else}
+{:else if filter}
     <div class="filter-container">
         {#if filter.type == FilterType.Range}
             <Range {filter} />

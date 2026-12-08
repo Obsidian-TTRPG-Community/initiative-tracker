@@ -1,21 +1,44 @@
 import { MarkdownRenderChild, Notice, parseYaml } from "obsidian";
 import type InitiativeTracker from "../main";
-import { Creature } from "../utils/creature";
+import { Creature, parsePlayerLevel } from "../utils/creature";
 
 import EncounterUI from "./ui/Encounter.svelte";
 import EncounterTable from "./ui/EncounterTable.svelte";
 
-type RawCreatureArray = string | Array<string | { [key: number]: string }>;
-type RawCreature = string | { [key: number]: string };
-type RawPlayers = boolean | "none" | string[];
+type RawPlayers = boolean | string | string[];
 export interface EncounterParameters {
     name?: string;
     players?: RawPlayers;
     party?: string;
-    hide?: "players" | "creatures" | string[];
-    creatures?: RawCreatureArray;
+    hide?: string | string[];
+    creatures?: unknown[] | string;
     xp?: number;
     rollHP?: boolean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isTextList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every((item: unknown) => typeof item === "string");
+}
+
+function isEncounterParameters(value: unknown): value is EncounterParameters {
+    return isRecord(value) &&
+        (value.name == null || typeof value.name === "string") &&
+        (value.party == null || typeof value.party === "string") &&
+        (value.players == null || typeof value.players === "boolean" || typeof value.players === "string" || isTextList(value.players)) &&
+        (value.hide == null || typeof value.hide === "string" || isTextList(value.hide)) &&
+        (value.creatures == null || typeof value.creatures === "string" || Array.isArray(value.creatures)) &&
+        (value.xp == null || Number.isFinite(value.xp)) &&
+        (value.rollHP == null || typeof value.rollHP === "boolean");
+}
+
+function numeric(value: unknown): number | undefined {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : undefined;
 }
 interface CreatureStats {
     name: string;
@@ -28,6 +51,7 @@ interface CreatureStats {
     friendly?: boolean;
     static?: boolean;
     rollHP?: boolean;
+    baseColor?: string;
 }
 
 export const equivalent = (
@@ -42,6 +66,7 @@ export const equivalent = (
         creature.xp == existing.xp &&
         creature.hidden == existing.hidden &&
         creature.friendly == existing.friendly &&
+        creature.baseColor == existing.baseColor &&
         creature.static == existing.static
     );
 };
@@ -72,28 +97,28 @@ export interface ParsedParams {
     xp: number;
     playerLevels: number[];
     rollHP?: boolean;
+    useSavedRoster?: boolean;
 }
 
 export class EncounterParser {
     constructor(public plugin: InitiativeTracker) {}
-    async parse(params: EncounterParameters): Promise<ParsedParams> {
+    async parse(params: unknown): Promise<ParsedParams> {
+        if (!isEncounterParameters(params)) throw new Error("Invalid encounter block. Check the creature list and party fields.");
         const name = params.name;
         const players: string[] = this.parsePlayers(params);
-        const party =
-            params.party ?? players.length
-                ? null
-                : this.plugin.data.defaultParty;
+        const useSavedRoster = params.players !== undefined || !!params.party;
+        const party = !useSavedRoster && !players.length ? this.plugin.data.defaultParty : null;
         const hide = this.parseHide(params);
         const rawMonsters = params.creatures ?? [];
 
         const rollHP = params.rollHP ?? this.plugin.data.rollHP;
-        let creatures = await this.parseRawCreatures(rawMonsters, rollHP);
+        const creatures = this.parseRawCreatures(rawMonsters, rollHP);
 
         const xp = params.xp ?? null;
         const playerLevels = players
             .map((p) => this.plugin.getPlayerByName(p))
-            .map((p) => p.level)
-            .filter((p) => p && !isNaN(Number(p)));
+            .map((p) => parsePlayerLevel(p.level))
+            .filter((level) => level !== undefined);
 
         return {
             name,
@@ -103,7 +128,8 @@ export class EncounterParser {
             creatures,
             xp,
             playerLevels,
-            rollHP
+            rollHP,
+            useSavedRoster
         };
     }
     parseHide(params: EncounterParameters): string[] {
@@ -141,17 +167,11 @@ export class EncounterParser {
         } else if (typeof players == "string") {
             playersToReturn.push(players);
         } else if (Array.isArray(players)) {
-            playersToReturn.push(
-                ...[...(this.plugin.players.values() ?? [])]
-                    .map((p) => p.name)
-                    .filter((p) =>
-                        (players as string[])
-                            .map((n) => n.toLowerCase())
-                            .includes(p.toLowerCase())
-                    )
-            );
+            const registered = new Map([...this.plugin.players.keys()].map((name) => [name.toLowerCase(), name]));
+            playersToReturn.push(...players.filter((name) => typeof name === "string" && name.trim())
+                .map((name) => registered.get(name.trim().toLowerCase()) ?? name.trim()));
         }
-        if (!playersToReturn.length) {
+        if (!playersToReturn.length && players === undefined && !params.party) {
             let partyName = this.plugin.defaultParty?.name;
 
             if (
@@ -169,12 +189,11 @@ export class EncounterParser {
 
         return Array.from(new Set(playersToReturn));
     }
-    async parseRawCreatures(rawMonsters: RawCreatureArray, rollHP: boolean) {
+    parseRawCreatures(rawMonsters: EncounterParameters["creatures"], rollHP: boolean) {
         const creatureMap: Map<Creature, number | string> = new Map();
         if (rawMonsters && Array.isArray(rawMonsters)) {
             for (const raw of rawMonsters) {
-                const { creature, number = 1 } =
-                    this.parseRawCreature(raw, rollHP) ?? {};
+                const { creature, number = 1 } = this.parseRawCreature(raw, rollHP);
                 if (!creature) continue;
 
                 const stats = {
@@ -186,6 +205,7 @@ export class EncounterParser {
                     xp: creature.xp,
                     hidden: creature.hidden,
                     friendly: creature.friendly,
+                    baseColor: creature.baseColor,
                     rollHP: creature.rollHP
                 };
                 const existing = [...creatureMap].find(([c]) =>
@@ -196,9 +216,7 @@ export class EncounterParser {
                 } else {
                     let amount;
                     if (!isNaN(Number(number)) && !isNaN(Number(existing[1]))) {
-                        amount =
-                            (Number(number) as number) +
-                            (existing[1] as number);
+                        amount = Number(number) + Number(existing[1]);
                     } else {
                         amount = `${number} + ${existing[1]}`;
                     }
@@ -209,10 +227,10 @@ export class EncounterParser {
         }
         return creatureMap;
     }
-    parseRawCreature(raw: RawCreature, globalRollHP: boolean) {
+    parseRawCreature(raw: unknown, globalRollHP: boolean) {
         if (!raw) return {};
-        let monster: string | string[] | Record<string, any>,
-            number: string | number = 1;
+        let monster: unknown;
+        let number: string | number = 1;
 
         if (typeof raw == "string") {
             const match = raw.match(/(\d+)?:?\s?(.+)/) ?? [];
@@ -222,10 +240,11 @@ export class EncounterParser {
             monster = match[2];
         } else if (Array.isArray(raw)) {
             monster = raw;
-        } else if (typeof raw == "object") {
-            let entries = Object.entries(raw).flat();
-            number = entries[0];
-            monster = entries[1];
+        } else if (isRecord(raw)) {
+            const entry = Object.entries(raw)[0];
+            if (!entry) return {};
+            number = entry[0];
+            monster = entry[1];
         }
 
         if (!monster) return {};
@@ -244,40 +263,43 @@ export class EncounterParser {
             display: string,
             hp: number,
             ac: number | string,
-            mod: number,
+            mod: number | number[],
             xp: number,
             hidden: boolean = false,
             friendly: boolean = false,
             rollHP: boolean = globalRollHP;
 
         if (typeof monster == "string") {
-            if (monster.match(/,\s+hidden/)) {
+            let description = monster;
+            if (description.match(/,\s+hidden/)) {
                 hidden = true;
-                monster = monster.replace(/,\s*hidden/, "");
+                description = description.replace(/,\s*hidden/, "");
             }
             if (
-                monster.match(/,\s+friend(?:ly)?/) ||
-                monster.match(/,\s+ally/)
+                description.match(/,\s+friend(?:ly)?/) ||
+                description.match(/,\s+ally/)
             ) {
                 friendly = true;
-                monster = monster
+                description = description
                     .replace(/,\s*friend(?:ly)?/, "")
                     .replace(/,\s*ally/, "");
             }
-            name = monster.split(/,\s?/)[0];
-            [hp, ac, mod, xp] = monster
+            name = description.split(/,\s?/)[0];
+            [hp, ac, mod, xp] = description
                 .split(/,\s?/)
                 .slice(1)
-                .map((v) => (isNaN(Number(v)) ? null : Number(v)));
+                .map(numeric);
         } else if (Array.isArray(monster)) {
             if (typeof monster[0] == "string") {
                 //Hobgoblin, Jim
                 name = monster[0];
-                display = monster[1];
+                display = typeof monster[1] === "string" ? monster[1] : undefined;
             } else if (Array.isArray(monster[0])) {
-                //[Hobgoblin, Jim]
-                name = monster[0][0];
-                display = monster[0][1];
+                // [Hobgoblin, Jim]
+                const parts: unknown[] = monster[0];
+                const [label, alias] = parts;
+                name = typeof label === "string" ? label : undefined;
+                display = typeof alias === "string" ? alias : undefined;
             }
 
             hidden = monster.slice(1).find((v) => v == "hidden") != undefined;
@@ -289,7 +311,8 @@ export class EncounterParser {
                         (v) => v == "friend" || v == "friendly" || v == "ally"
                     ) != undefined;
 
-            [hp, ac, mod, xp] = monster
+            const fields: unknown[] = monster;
+            [hp, ac, mod, xp] = fields
                 .slice(1)
                 .filter(
                     (v) =>
@@ -298,11 +321,18 @@ export class EncounterParser {
                         v != "friendly" &&
                         v != "ally"
                 )
-                .map((v) => (isNaN(Number(v)) ? null : Number(v)));
-        } else if (typeof monster == "object") {
-            ({ creature: name, name: display, hp, ac, mod, xp } = monster);
-            hidden = monster.hidden || false;
-            friendly = monster.friend || monster.ally || false;
+                .map(numeric);
+        } else if (isRecord(monster)) {
+            name = typeof monster.creature === "string" ? monster.creature : undefined;
+            display = typeof monster.name === "string" ? monster.name : undefined;
+            hp = numeric(monster.hp);
+            ac = typeof monster.ac === "string" ? monster.ac : numeric(monster.ac);
+            xp = numeric(monster.xp);
+            mod = Array.isArray(monster.mod) && monster.mod.every((part: unknown) => typeof part === "number" && Number.isFinite(part))
+                ? monster.mod.map(Number)
+                : numeric(monster.mod);
+            hidden = monster.hidden === true;
+            friendly = monster.friend === true || monster.ally === true;
         }
 
         if (hp) {
@@ -322,6 +352,12 @@ export class EncounterParser {
         creature.hidden = hidden ?? creature.hidden;
         creature.friendly = friendly ?? creature.friendly;
         creature.rollHP = rollHP ?? globalRollHP ?? creature.rollHP;
+        if (isRecord(monster)) {
+            if (monster.baseColor === null) creature.baseColor = undefined;
+            else if (typeof monster.baseColor === "string" && /^#[0-9a-f]{6}$/i.test(monster.baseColor)) {
+                creature.baseColor = monster.baseColor.toUpperCase();
+            }
+        }
 
         return { creature, number };
     }
@@ -336,7 +372,7 @@ class EncounterComponent {
     ) {
         this.display();
     }
-    async display() {
+    display() {
         this.instance = new EncounterUI({
             target: this.encounterEl,
             props: {
@@ -347,7 +383,8 @@ class EncounterComponent {
                 playerLevels: this.params.playerLevels,
                 creatures: this.params.creatures,
                 hide: this.params.hide,
-                rollHP: this.params.rollHP
+                rollHP: this.params.rollHP,
+                useSavedRoster: this.params.useSavedRoster
             }
         });
     }
@@ -366,11 +403,10 @@ export class EncounterBlock extends MarkdownRenderChild {
         this.init();
     }
     init(): void {
-        if (this.table) {
-            this.postprocessTable();
-        } else {
-            this.postprocess();
-        }
+        const render = this.table ? this.postprocessTable() : this.postprocess();
+        render.catch((error: unknown) =>
+            this.plugin.reportFailure("Could not display the encounter block.", error)
+        );
     }
     async postprocess() {
         const encounters = this.src.split("---") ?? [];
@@ -382,7 +418,7 @@ export class EncounterBlock extends MarkdownRenderChild {
         for (let encounter of encounters) {
             if (!encounter?.trim().length) continue;
             try {
-                const params: EncounterParameters = parseYaml(encounter);
+                const params: unknown = parseYaml(encounter);
                 new EncounterComponent(
                     await this.parser.parse(params),
                     containerEl.createDiv("encounter-instance"),
@@ -392,7 +428,7 @@ export class EncounterBlock extends MarkdownRenderChild {
             } catch (e) {
                 console.error(e);
                 new Notice(
-                    "Initiative Tracker: here was an issue parsing: \n\n" +
+                    "Initiative Tracker could not read this encounter: \n\n" +
                         encounter
                 );
             }
@@ -416,12 +452,12 @@ export class EncounterBlock extends MarkdownRenderChild {
         for (let encounter of encounterSource) {
             if (!encounter?.trim().length) continue;
             try {
-                const params: EncounterParameters = parseYaml(encounter);
+                const params: unknown = parseYaml(encounter);
                 encounters.push(await this.parser.parse(params));
             } catch (e) {
                 console.error(e);
                 new Notice(
-                    "Initiative Tracker: here was an issue parsing: \n\n" +
+                    "Initiative Tracker could not read this encounter: \n\n" +
                         encounter
                 );
             }

@@ -1,5 +1,5 @@
 import { RpgSystem } from "./rpgSystem";
-import { crToString, getFromCreatureOrBestiary } from "..";
+import { getFromCreatureOrBestiary } from "..";
 import type { DifficultyLevel, GenericCreature, DifficultyThreshold } from ".";
 import type InitiativeTracker from "../../main";
 
@@ -32,18 +32,6 @@ const XP_CREATURE_DIFFERENCES: Record<string, number> = {
     "2": 80,
     "3": 120,
     "4": 160
-};
-
-const XP_SIMPLE_HAZARD_DIFFERENCES: Record<string, number> = {
-    "-4": 2,
-    "-3": 3,
-    "-2": 4,
-    "-1": 6,
-    "0": 8,
-    "1": 12,
-    "2": 16,
-    "3": 24,
-    "4": 32
 };
 
 const PF2E_DND5E_DIFFICULTY_MAPPING: Record<string, string> = {
@@ -79,27 +67,26 @@ export class Pathfinder2eRpgSystem extends RpgSystem {
             this.plugin,
             creature,
             (c) => c?.level
-        )
-            ?.toString()
-            .split(" ")
-            .slice(-1);
-        if (lvl == null || lvl == undefined) return 0;
+        );
+        if (lvl == null || !playerLevels?.length) return NaN;
+        const creatureLevel = typeof lvl === "string" ? Number(lvl.split(" ").at(-1)) : lvl;
         const partyLvl = Math.round(
-            playerLevels?.length ?? 0 > 0
+            (playerLevels?.length ?? 0) > 0
                 ? playerLevels.reduce((a, b) => a + b) / playerLevels.length
                 : 0
         );
 
-        const creature_differences = String(lvl - partyLvl);
+        const creature_differences = String(creatureLevel - partyLvl);
 
-        return XP_CREATURE_DIFFERENCES[creature_differences] ?? 0;
+        return XP_CREATURE_DIFFERENCES[creature_differences] ?? NaN;
     }
 
     getDifficultyThresholds(playerLevels: number[]): DifficultyThreshold[] {
         const budget = playerLevels.length * 20;
         const encounterBudget: Record<string, number> = {
             trivial: Math.floor(budget * 0.5),
-            low: Math.floor(budget * 0.75),
+            // GM Core: Low adjusts by 20 XP per character, not 15.
+            low: Math.max(0, 60 + (playerLevels.length - 4) * 20),
             moderate: budget,
             severe: Math.floor(budget * 1.5),
             extreme: Math.floor(budget * 2)
@@ -146,7 +133,7 @@ export class Pathfinder2eRpgSystem extends RpgSystem {
                 "trivial",
             value: creatureXp,
             title: "Total XP",
-            intermediateValues: [{ label: "Total XP", value: creatureXp }]
+            intermediateValues: Number.isFinite(creatureXp) ? [{ label: "Total XP", value: creatureXp }] : []
         };
     }
 }

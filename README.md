@@ -1,52 +1,67 @@
-> 🥇 Our documentation has moved ***[here](https://plugins.javalent.com/it)***.
->
-> <a href='https://www.buymeacoffee.com/valentine195' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi3.png?v=3' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
----
+# Initiative Tracker
 
-The Initiative Tracker plugin for **[Obsidian](https://obsidian.md)** allows you to keep track of initiative and turn order during combat encounters in tabletop role-playing games.
+Run tabletop combat from your Obsidian session notes. Prepare an encounter, enter the party’s initiative rolls, and keep hit points, armour class, conditions and turn order together as you play.
 
-With this plugin, you can add creatures and NPCs to the initiative tracker, and track their health, armor class, and other stats. The plugin also calculates experience points for creatures, and supports both custom and SRD creatures from the **[Fantasy Statblocks](https://github.com/javalent/fantasy-statblocks)** plugin.
+**Jeremy Valentine (Javalent)** created Initiative Tracker. The **Obsidian TTRPG Community** now maintains it. A massive thank you to him for his incredible work.
 
-## Features
-- Add and remove creatures from the encounter
-- Input creature name, HP, AC and initiative
-- Calculate creature XP based on level or challenge rating
-- Group identical creatures together to simplify the encounter
-- Set creature display names to differentiate identical creatures
-- Supports dice rolls to add random amount creatures
-- Keep track of creature HP, AC and status
-- Sort creatures by initiative automatically
-- Add several encounters in one code block
-- Automatically save and load encounters
-- And much, much more...
+[Obsidian directory](https://community.obsidian.md/plugins/initiative-tracker) · [Switching from Community Edition](#switching-from-community-edition) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues)
 
-### Quickstart
+## Install or update
 
-- Install the Initiative Tracker plugin in Obsidian.
-- Open a note where you want to keep track of your encounter.
-- Create a code block with the language set to \`\`\`encounter.
+- **New to the tracker?** In **Settings → Community plugins → Browse**, search for **Initiative Tracker**, then choose **Install** and **Enable**. Version 13.1.0 requires Obsidian 1.7.4 or newer.
+- **Already using Initiative Tracker?** Choose **Check for updates** in **Settings → Community plugins**, then **Update** beside **Initiative Tracker**. Your party, settings and saved encounters stay in the same plugin folder.
 
-````yaml
+For a manual install, close Obsidian and extract the versioned installer ZIP from [GitHub Releases](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/releases/latest) into your vault’s `.obsidian/plugins/` folder. The resulting `initiative-tracker/` folder should directly contain `main.js`, `manifest.json` and `styles.css`. For a manual update, back up `data.json` and replace only those three runtime files. Reopen Obsidian and enable the plugin.
+
+## Run your first encounter
+
+Paste this entire block into a note. It creates two guards with 11 HP, AC 14 and a +1 initiative modifier each. You can try it with Initiative Tracker alone.
+
+````markdown
 ```encounter
-name: Example
+name: At the gate
 creatures:
- - 3: Goblin
+  - 2: "Gate guard, 11, 14, 1"
 ```
 ````
 
-- Add creatures to the encounter by name, dice roll or bestiary entry.
-- Launch the encounter by clicking on the play button, and start tracking initiative.
+1. Open the note in **Reading view** and select **Start Encounter** (the crossed swords beside the encounter name). The guards appear in the tracker.
+2. Choose **Add** to include a player. Set **Combatant type** to **Player**, enter their name, HP, AC and initiative, then choose **Add to encounter**. When several players roll at the table, **Set player initiative** lets you enter their results in a fixed list. Choose **Apply initiative** when everyone has called out their number.
+3. Choose **Start combat**. Select a combatant’s HP to deal damage or heal them, and use **Next turn** to advance. **Save** gives the encounter a name you can find again with **Load**.
 
-Check out the **[plugin documentation](https://plugins.javalent.com/it)** for more detailed instructions and examples.
+For a fight that comes up during play, use **Open tracker** from the command palette and add combatants directly. When preparing ahead, **Open Encounter Builder** lets you select a saved party, compare encounter difficulty and send the fight to the tracker.
 
-## Support
+## At the table
 
-If you encounter any issues, want to give back and help out, or have suggestions for new features, file an issue on the **[GitHub repository](https://github.com/valentine195/obsidian-initiative-tracker/issues)**.
+- **Handle several targets at once.** Open **Apply effect…** from a creature’s actions to enter damage or healing and account for each target’s save or resistance. Right-click a creature’s name on desktop, focus it and press **Shift+F10** with a keyboard, or tap the dots beside its name on a touch screen.
+- **Match creatures to physical minis.** Assign each copy its own Mini Colour Indicator in the builder or tracker. Colours follow the creature when you save, load or start the encounter. Pick **No colour** to clear a marker.
+- **Plan for the players who turned up.** Include or exclude individual characters from a saved party, or add an unnamed group for planning. The builder shows per-creature XP, group totals and how close the fight is to the next difficulty band.
+- **Resume a session.** The tracker remembers the active round, turn and hit points. If you use vault sync across devices, let your plugin data finish syncing before opening the encounter on the other device.
 
-### TTRPG plugins
+In the plugin settings, **Encounter difficulty system** offers D&D 5e, D&D 5.5e (2024), Lazy GM, CR2.0 Simple, Flee, Mortals! and Pathfinder 2e. Each uses its own budgets. For mixed-level PF2e parties, the calculator rounds the average party level and supports creatures within four levels of it. The Flee, Mortals! Extreme budget is an estimate.
 
-If you're using Obsidian to run/plan a TTRPG, you may find my other plugins useful:
+## Integrations and help
 
-- **[Obsidian Leaflet](https://github.com/valentine195/obsidian-leaflet-plugin)** Adds interactive maps to Obsidian notes
-- **[Dice Roller](https://github.com/valentine195/obsidian-dice-roller)** Inline dice rolling for Obsidian
-- **[Fantasy Statblocks](https://github.com/valentine195/obsidian-5e-statblocks)** Format Statblocks inside Obsidian
+[Fantasy Statblocks](https://github.com/Obsidian-TTRPG-Community/fantasy-statblocks) supplies bestiary entries so you can add creatures by name. [Dice Roller](https://github.com/Obsidian-TTRPG-Community/dice-roller) adds dice formula support. Both are optional.
+
+For more ways to write encounters in notes, see [Javalent’s creature and encounter reference](https://github.com/javalent/Javalents-Plugins/blob/main/Initiative%20Tracker/Creatures%20and%20Encounters.md). Older guides may show earlier controls. If you used a scripted bestiary column, 13.1.0 keeps the script text for reference and sorts by the linked property. You can select text or numeric sorting in the column editor.
+
+For bugs and feature requests, use the [Initiative Tracker issue list](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues). For a bug, include the tracker and Obsidian versions, your device, and the steps that reproduce it. A small example encounter is usually enough.
+
+## Switching from Community Edition
+
+If your campaign is in the Community Edition, install Initiative Tracker 13.1.0 or later, disable both trackers and quit Obsidian. In your vault’s configuration folder (usually `.obsidian/`), back up each edition’s existing `data.json` separately. Copy `plugins/coz-initiative-tracker/data.json` into `plugins/initiative-tracker/` only if you want to replace the destination’s saved game. Reopen Obsidian, enable only Initiative Tracker and check your party and encounters.
+
+## Development
+
+From the repository root, build with Node 20 and npm. The final command uses Python 3 to create the manual installer.
+
+```sh
+npm ci
+npm run build:stable
+python scripts/archive-stable.py
+```
+
+The three Obsidian runtime files are in `dist/stable/initiative-tracker/`. The manual ZIP also includes the documentation and licences.
+
+[GNU GPL v3](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)

@@ -1,4 +1,4 @@
-import { Modal } from "obsidian";
+import { Modal, type App } from "obsidian";
 
 import Headers from "./Headers.svelte";
 import type { TableHeaderState } from "src/builder/builder.types";
@@ -7,25 +7,25 @@ import copy from "fast-copy";
 export class HeadersModal extends Modal {
     canceled: boolean = false;
     reset = false;
-    constructor(public headers: TableHeaderState[]) {
+    constructor(app: App, public headers: TableHeaderState[]) {
         super(app);
     }
     onOpen() {
         this.titleEl.setText("Edit Headers");
-        const app = new Headers({
+        const ui = new Headers({
             target: this.contentEl,
             props: {
                 headers: copy(this.headers)
             }
         });
-        app.$on("update", (evt) => {
+        ui.$on("update", (evt: CustomEvent<TableHeaderState[]>) => {
             this.headers = copy(evt.detail);
         });
-        app.$on("cancel", () => {
+        ui.$on("cancel", () => {
             this.canceled = true;
             this.close();
         });
-        app.$on("reset", () => {
+        ui.$on("reset", () => {
             this.reset = true;
             this.close();
         });

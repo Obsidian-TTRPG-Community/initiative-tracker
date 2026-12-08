@@ -8,17 +8,19 @@
     import { createEventDispatcher } from "svelte";
     import { dndzone } from "svelte-dnd-action";
     import { flip } from "svelte/animate";
+    import { showCreatureMenu } from "./creature-menu";
 
     import { tracker } from "../../stores/tracker";
     import type InitiativeTracker from "src/main";
     import { getContext } from "svelte";
 
     const plugin = getContext<InitiativeTracker>("plugin");
-    const { state, ordered } = tracker;
+    const { state, ordered, dragEnabled, data } = tracker;
 
     $: items = [...$ordered].map((c) => {
-        return { creature: c, id: getId() };
+        return { creature: c, id: c.id };
     });
+    $: showBaseColorColumn = $data?.showBaseColorColumn ?? true;
 
     const dispatch = createEventDispatcher();
 
@@ -27,6 +29,9 @@
     };
     const acIcon = (node: HTMLElement) => {
         setIcon(node, AC);
+    };
+    const baseColorIcon = (node: HTMLElement) => {
+        setIcon(node, "palette");
     };
     const flipDurationMs = 300;
     function handleDndConsider(
@@ -63,28 +68,83 @@
     const diceIcon = (node: HTMLElement) => {
         new ExtraButtonComponent(node).setIcon(DICE);
     };
+    const dragLockIcon = (node: HTMLElement, locked: boolean) => {
+        const button = new ExtraButtonComponent(node);
+        const update = (isLocked: boolean) => {
+            button
+                .setIcon(isLocked ? "lock" : "unlock")
+                .setTooltip(
+                    isLocked
+                        ? "Unlock creature order"
+                        : "Lock creature order"
+                );
+        };
+        update(locked);
+        return { update };
+    };
+    const toggleDragLock = async () => {
+        $dragEnabled = !$dragEnabled;
+        plugin.data.dragEnabled = $dragEnabled;
+        await plugin.saveSettings();
+    };
 </script>
 
 <table class="initiative-tracker-table">
+    <colgroup>
+        {#if showBaseColorColumn}
+            <col class="base-colour-column" />
+        {/if}
+        <col class="initiative-column" />
+        <col class="name-column" />
+        <col class="hp-column" />
+        <col class="ac-column" />
+    </colgroup>
     {#if $ordered.length}
         <thead class="tracker-table-header">
-            <td
-                style="width: 10%;"
-                use:diceIcon
-                aria-label="Re-Roll Initiatives"
-                on:click={(evt) => tracker.roll(plugin)}
-            />
-            <th class="left" style="width:55%">Name</th>
-            <th style="width:15%" use:hpIcon class="center" />
-            <th style="width:15%" use:acIcon class="center" />
-            <th style="width:5%" />
+            <tr>
+                {#if showBaseColorColumn}
+                    <th class="icon-header">
+                        <div
+                            class="table-header-button"
+                            use:baseColorIcon
+                            title="Mini Colour Indicator"
+                            aria-label="Mini Colour Indicator"
+                        />
+                    </th>
+                {/if}
+                <th class="icon-header">
+                    <div
+                        class="table-header-button"
+                        use:diceIcon
+                        aria-label="Re-Roll Initiatives"
+                        on:click={() => tracker.roll(plugin)}
+                    />
+                </th>
+                <th class="left">
+                    <div class="name-header">
+                        <span>Name</span>
+                        <div
+                            class="table-header-button inline-drag-lock"
+                            use:dragLockIcon={!$dragEnabled}
+                            on:click|stopPropagation={toggleDragLock}
+                        />
+                    </div>
+                </th>
+                <th use:hpIcon class="center" />
+                <th use:acIcon class="center" />
+            </tr>
         </thead>
         <tbody
             use:dndzone={{
                 items,
                 flipDurationMs,
                 dropTargetStyle: {},
-                morphDisabled: true
+                morphDisabled: true,
+                // The drag lock only disables reordering. Keep the native row and its buttons exposed.
+                autoAriaDisabled: true,
+                zoneTabIndex: -1,
+                zoneItemTabIndex: $dragEnabled ? 0 : -1,
+                dragDisabled: !$dragEnabled
             }}
             on:consider={handleDndConsider}
             on:finalize={handleDndFinalize}
@@ -96,6 +156,7 @@
                     class:active={$state && creature.active}
                     class:viewing={creature.viewing}
                     class:friendly={creature.friendly}
+                    aria-description={$dragEnabled ? "Press Space, use the arrow keys to reorder, then press Space again." : undefined}
                     animate:flip={{ duration: flipDurationMs }}
                     data-hp={creature.hp}
                     data-hp-max={creature.current_max}
@@ -106,11 +167,18 @@
                         dispatch("open-combatant", { creature, newLeaf: e.ctrlKey || e.metaKey });
                         e.stopPropagation();
                     }}
+                    on:contextmenu|preventDefault|stopPropagation={(evt) => {
+                        showCreatureMenu(
+                            creature,
+                            () => dispatch("edit", creature),
+                            evt,
+                            evt.view?.document
+                        );
+                    }}
                 >
                     <CreatureTemplate
                         {creature}
-                        on:hp
-                        on:tag
+                        {showBaseColorColumn}
                         on:edit
                         on:open-combatant
                     />
@@ -135,10 +203,31 @@
         align-items: center;
         gap: 0.25rem 0.5rem;
         width: 100%;
+        min-width: 100%;
         margin-left: 0rem;
         table-layout: fixed;
         border-collapse: separate;
         border-spacing: 0 2px;
+    }
+    .base-colour-column {
+        width: 2rem;
+    }
+    .initiative-column {
+        width: 2.5rem;
+    }
+    .name-column {
+        width: auto;
+    }
+    .hp-column {
+        width: 4.75rem;
+    }
+    .ac-column {
+        width: 2.75rem;
+    }
+    @media (pointer:coarse) {
+        .base-colour-column, .ac-column { width:2.75rem; }
+        .initiative-column { width:3rem; }
+        .hp-column { width:3.75rem; }
     }
 
     .left {
@@ -147,10 +236,33 @@
     .center {
         text-align: center;
     }
+    .icon-header {
+        padding-right: 0;
+        padding-left: 0;
+        text-align: center;
+    }
+    .table-header-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        margin: 0;
+    }
+    .table-header-button :global(.clickable-icon) {
+        margin: 0;
+    }
+    .name-header {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-height: var(--icon-size);
+    }
+    .inline-drag-lock {
+        width: auto;
+    }
 
     .tracker-table-header {
         font-weight: bolder;
-        display: contents;
     }
 
     .initiative-tracker-creature {

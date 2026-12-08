@@ -1,0 +1,153 @@
+<script lang="ts">
+    import AddCombatant from "../src/tracker/ui/create/AddCombatant.svelte";
+    import EncounterLibrary from "../src/ui/EncounterLibrary.svelte";
+    import Controls from "../src/tracker/ui/Controls.svelte";
+    import PlayerView from "../src/tracker/player/PlayerView.svelte";
+    import { sharesInitiative } from "../src/utils/shared-initiative";
+    import { setContext } from "svelte";
+    import { get, readable } from "svelte/store";
+    import { tracker } from "../src/tracker/stores/tracker";
+    import { Creature } from "../src/utils/creature";
+    import { DEFAULT_SETTINGS } from "../src/utils/constants";
+    import { recentColours } from "../src/utils/recent-colours";
+    import CreatureRow from "../src/tracker/ui/creatures/Creature.svelte";
+    import TrackerTable from "../src/tracker/ui/creatures/Table.svelte";
+    import QuickHealth from "../src/tracker/ui/QuickHealth.svelte";
+    import Updating from "../src/tracker/ui/Updating.svelte";
+    import Metadata from "../src/tracker/ui/Metadata.svelte";
+    import { dnd55DifficultyScale, systemDifficultyScale } from "../src/utils/difficulty-scale";
+    import { getRpgSystem } from "../src/utils/rpg-system";
+    import { showCreatureMenu } from "../src/tracker/ui/creatures/creature-menu";
+    import BuilderLayout from "../src/builder/view/BuilderLayout.svelte";
+    import { encounter } from "../src/builder/stores/encounter";
+    import { players as builderPlayers } from "../src/builder/stores/players";
+    import { expandEncounter, groupEncounterCreatures, encounterBlockCreatures } from "../src/builder/encounter-creatures";
+    import { EncounterParser } from "../src/encounter";
+    import { EncounterSuggester } from "../src/encounter/editor-suggestor";
+    import { createTable } from "../src/builder/stores/table/table";
+    import BestiaryCreature from "../src/builder/view/creatures/Creature.svelte";
+    import { SyncedSettings } from "../src/settings/synced-settings";
+
+    const { quickHealth, updateSession, updating } = tracker;
+    const saved = JSON.parse(localStorage.getItem("beta-fixture") ?? "null");
+    const plugin: any = {
+        data: { ...structuredClone(DEFAULT_SETTINGS), ...(saved ?? {}), autoStatus: false },
+        async saveSettings() { localStorage.setItem("beta-fixture", JSON.stringify(this.data)); tracker.setData(this.data); },
+        getCreatureFromBestiary() { return null; },
+        getPlayersForParty() { return []; },
+        getPlayerByName() { return null; },
+        async saveEncounter(name: string, state: any, overwrite = false) {
+            if (!overwrite && Object.hasOwn(this.data.encounters, name)) return false;
+            this.data.encounters[name] = state;
+            await this.saveSettings();
+            return true;
+        },
+        saveSettingsWithNotice() { Promise.resolve(this.saveSettings()).catch(console.error); },
+        async removeEncounter(name: string) { delete this.data.encounters[name]; await this.saveSettings(); },
+        view: { leaf: {} },
+        canUseDiceRoller: false,
+        getInitiativeValue() { return 10; },
+        players: new Map(), bestiary: [{name:"Ogre",hp:59,ac:11,modifier:1}],
+        openCombatant(creature: Creature) { (window as any).openedCombatant = creature.id; },
+        attachCombatantDetails(creature: Creature, target: HTMLElement) {
+            (window as any).openedCombatant = creature.id;
+            target.textContent = `Statblock for ${creature.getName()}`;
+            return () => {};
+        }
+    };
+    plugin.app = { workspace: { trigger: (_name: string, state: unknown) => {
+        plugin.data.state = state; void plugin.saveSettings();
+    }, revealLeaf() {} } };
+    (window as any).app = plugin.app;
+    const log: unknown[] = [];
+    tracker.setData(plugin.data, plugin.app.workspace);
+    tracker.setLogger({ reset: () => {}, new: async () => {}, log: (message: unknown) => log.push(message), logUpdate: (message: unknown) => log.push(message), getLogFile: () => null } as any);
+    const first = new Creature({ name: "Goblin", hp: 30, ac: 14, baseColor: "#FF0000" });
+    const second = new Creature({ name: "Goblin", hp: 30, ac: 14, baseColor: "#0000FF" });
+    first.number = 1; second.number = 2;
+    first.initiative = 15; second.initiative = 10;
+    tracker.set([first, second]);
+    setContext("plugin", plugin);
+    let showDifficulty = false;
+    let showAdd = false, showPlayer = false;
+    let library: "save" | "load" | null = null;
+    const setDifficultyScenario = (levels: number[], xp: number, system = "dnd5e-55") => {
+        plugin.data.rpgSystem = system;
+        tracker.setData(plugin.data);
+        tracker.set([
+            ...levels.map((level, i) => new Creature({ name: `Player ${i+1}`, hp: 30, level, player: true })),
+            new Creature({ name: "Encounter", hp: 30, xp })
+        ]);
+        tracker.name.set("Test encounter");
+        showDifficulty = true;
+    };
+    (window as any).fixture = { tracker, first, second, plugin, log, get, recentColours,
+        dnd55DifficultyScale, systemDifficultyScale, getRpgSystem, setDifficultyScenario, Creature, sharesInitiative, SyncedSettings, EncounterSuggester };
+    const builderMode = new URLSearchParams(location.search).has("builder");
+    const trackerDrawer = new URLSearchParams(location.search).has("tracker-drawer");
+    const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
+    if (builderMode) {
+        plugin.data.rpgSystem = "dnd5e-55";
+        plugin.data.builder.showXP = true;
+        plugin.data.encounters = {};
+        plugin.data.parties = [{name: "Test party", players: ["Aria", "Borin"]}];
+        plugin.getPlayersForParty = (name: string) => name === "Test party" ? [
+            new Creature({name:"Aria",level:3,player:true}), new Creature({name:"Borin",level:5,player:true})
+        ] : [];
+        tracker.setData(plugin.data);
+        builderPlayers.empty(); encounter.empty();
+        builderPlayers.add({ isPlayer: false, enabled: true, count: 4, level: 1 });
+        encounter.add(catalogueGoblin);
+        Object.assign((window as any).fixture, { encounter, builderPlayers, catalogueGoblin,
+            expandEncounter, groupEncounterCreatures, encounterBlockCreatures, parser: new EncounterParser(plugin) });
+    }
+    const table = builderMode ? createTable(plugin, [catalogueGoblin,
+        { name: "Zero XP", hp: 30, ac: 14, cr: "5", xp: 0 },
+        { name: "Ogre", hp: 59, ac: 11, cr: "2" }]) : null;
+    const headers = table?.allHeaders ?? readable([]);
+    const bestiary = table?.creatures ?? readable([]);
+    setContext("table", table);
+    if (builderMode) Object.assign((window as any).fixture, { table, createTable });
+</script>
+
+<main class="obsidian-initiative-tracker">
+    {#if builderMode}
+        <div class="builder-fixture initiative-tracker encounter-builder markdown-rendered">
+            <h2>Encounter Builder Beta</h2>
+            <BuilderLayout>
+            <button on:click={() => encounter.add(catalogueGoblin)}>Add Goblin from bestiary</button>
+            <div class="bestiary-test-scroll">
+                <table class="bestiary-test-table"><thead><tr>{#each $headers as header}
+                    <th><button on:click={() => table.sort(header)}>{header.text}</button></th>
+                {/each}</tr></thead><tbody>{#each $bestiary as creature}<BestiaryCreature {creature} />{/each}</tbody></table>
+            </div>
+            </BuilderLayout>
+        </div>
+    {:else}
+    <Controls on:save={() => library = 'save'} on:load={() => library = 'load'} on:add-creatures={() => showAdd = true} />
+    {#if showDifficulty}<Metadata />{:else}<h2>Initiative Tracker Beta</h2>{/if}
+    {#if trackerDrawer}
+        <TrackerTable on:open-combatant={(event) => plugin.openCombatant(event.detail.creature)} />
+    {:else}
+    <table class="initiative-tracker-table"><thead><tr><th>Colour</th><th>Init</th><th>Name</th><th>HP</th><th>AC</th></tr></thead>
+        <tbody>{#each $tracker as creature (creature.id)}
+            <tr on:contextmenu|preventDefault={(event) => showCreatureMenu(creature, () => {}, event)}>
+                <CreatureRow {creature} />
+            </tr>
+        {/each}</tbody>
+    </table>
+    {/if}
+    {#key $updateSession}<Updating />{/key}
+    {#if $quickHealth}{#key $quickHealth}<QuickHealth session={$quickHealth} />{/key}{/if}
+    <button class="outside">Outside panel</button>
+    <button on:click={() => showPlayer = !showPlayer}>Test player view</button>
+    {#if showAdd}<div class="test-add"><AddCombatant {plugin} on:close={() => showAdd = false} /></div>{/if}
+    {#if library}
+        <EncounterLibrary mode={library} initialName="" getSnapshot={tracker.getEncounterState}
+            on:cancel={() => library = null} restore={(battle) => tracker.new(plugin, battle, {useSavedRoster:true})} />
+    {/if}
+    {#if showPlayer}<div class="test-player"><PlayerView /></div>{/if}
+    {/if}
+</main>
+
+<style>.bestiary-test-scroll { overflow-x: auto; margin-top: 1rem; }</style>

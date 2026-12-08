@@ -1,1 +1,66 @@
 @import "./main.css";
+
+.initiative-tracker.encounter-builder .builder-section-heading,
+.obsidian-initiative-tracker .initiative-tracker-name-container .initiative-tracker-name {
+    margin: 0;
+    font-family: var(--font-interface, sans-serif);
+    font-size: 1rem;
+    font-weight: 600;
+    font-style: normal;
+    font-variant: normal;
+    line-height: 1.4;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-normal);
+}
+
+.initiative-tracker.encounter-builder .built-encounter::before,
+.initiative-tracker.encounter-builder .built-encounter::after {
+    display: none;
+}
+
+.tooltip.coz-initiative-tooltip {
+    --background-modifier-message: var(--background-secondary);
+    background: var(--background-secondary);
+    color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    padding: 0.5rem 0.65rem;
+    box-shadow: var(--shadow-s);
+    max-width: min(320px, calc(100vw - 24px));
+    line-height: 1.45;
+    font-weight: normal;
+    text-align: left;
+}
+
+/* Shared non-modal tracker panels stay available while statblocks are opened. */
+.coz-tracker-panel {
+    position: fixed; z-index: var(--layer-popover, 1000); box-sizing: border-box; overflow: auto;
+    display: flex; flex-direction: column; gap: 8px; padding: 12px;
+    background: var(--background-primary); color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border); border-radius: 10px;
+    box-shadow: var(--shadow-s, 0 8px 30px #0003); font-size: var(--font-ui-small);
+}
+.coz-tracker-panel header, .coz-tracker-panel footer { display:flex;align-items:center;gap:8px; }
+.coz-tracker-panel header strong { flex:1; }
+.coz-tracker-panel footer { justify-content:flex-end; padding-top:6px; border-top:1px solid var(--background-modifier-border); }
+.coz-tracker-panel .panel-drag { cursor:move;touch-action:none; }
+.coz-tracker-panel input, .coz-tracker-panel select { max-width:100%; }
+
+/* Touch sizing is scoped to this plugin and its portalled controls. */
+@media (pointer: coarse) {
+    :is(.obsidian-initiative-tracker,.initiative-tracker.encounter-builder,.coz-tracker-panel,.coz-add-combatant,.quick-health,.coz-mini-colour-popover) :is(button,.clickable-icon,select,summary) {
+        min-height:44px; min-width:44px; touch-action:manipulation;
+    }
+    :is(.coz-tracker-panel,.coz-add-combatant,.quick-health,.coz-mini-colour-popover) input:not([type=checkbox]):not([type=range]):not([type=color]) { min-height:44px;font-size:16px; }
+    .coz-tracker-panel input[type=checkbox] { width:32px;height:32px; }
+    .coz-tracker-panel .panel-drag { display:none; }
+    .coz-tracker-panel .target-choices label { min-height:44px; }
+    .obsidian-initiative-tracker :is(.health-container,.ac-container) { min-width:44px;height:44px; }
+    .obsidian-initiative-tracker input.initiative { min-width:44px;min-height:44px;font-size:16px; }
+    .obsidian-initiative-tracker .name { overflow-wrap:anywhere;word-break:normal; }
+}
+.coz-tracker-panel > * { flex-shrink:0; }
+.coz-tracker-panel :is(.panel-scroll,.panel-form) { flex:1 1 auto; min-height:0; }
+.coz-tracker-panel .panel-scroll { overflow:auto; overscroll-behavior:contain; }
+.coz-tracker-panel footer { flex-shrink:0; }

@@ -1,4 +1,4 @@
-import { normalizePath, TFile } from "obsidian";
+import { Notice, normalizePath, TFile } from "obsidian";
 import type InitiativeTracker from "../main";
 import type { Creature } from "../utils/creature";
 
@@ -13,31 +13,39 @@ export interface LogState {
 }
 
 export default class Logger {
-    public async setLogFile(logFile: string) {
-        this.logFile = logFile;
-        this.logging = true;
-
-        await this.setFile();
-    }
-    public getLogFile() {
-        return this.logFile ? normalizePath(this.logFile) : "";
-    }
     private logFile: string;
-    async setFile() {
-        const file = (await this.adapter.exists(normalizePath(this.logFile)))
-            ? await this.vault.getAbstractFileByPath(
-                  normalizePath(this.logFile)
-              )
-            : await this.vault.create(this.logFile, ``);
+    private file: TFile;
+    private generation = 0;
+    private pending = Promise.resolve();
 
-        if (file instanceof TFile) {
-            this.file = file;
-        }
+    reset() {
+        this.generation++;
+        this.logging = false;
+        this.logFile = undefined;
+        this.file = undefined;
+    }
+
+    public async setLogFile(logFile: string) {
+        const generation = ++this.generation;
+        this.logFile = normalizePath(logFile);
+        this.logging = false;
+        this.file = undefined;
+        const path = this.logFile;
+        const file = (await this.adapter.exists(path))
+            ? this.vault.getAbstractFileByPath(path)
+            : await this.vault.create(path, "");
+        if (!(file instanceof TFile)) throw new Error(`Combat log is not a file: ${path}`);
+        if (generation !== this.generation) return;
+        this.file = file;
+        this.logging = true;
+    }
+
+    public getLogFile() {
+        return this.logFile ?? "";
     }
     getFile(): TFile {
         return this.file;
     }
-    private file: TFile;
     constructor(public plugin: InitiativeTracker) {}
     get enabled() {
         return this.plugin.data.logging;
@@ -60,19 +68,22 @@ export default class Logger {
         if (typeof param == "string") {
             await this.setLogFile(param);
         } else {
+            const generation = this.generation + 1;
             await this.setLogFile(
                 `${this.folder}/${Date.now()} - ${param.name ?? "Combat"}.md`
             );
-            await this.log(
+            if (generation !== this.generation || !this.file) return;
+            const append = (...parts: string[]) => this.enqueue(generation, parts);
+            await append(
                 `**Combat started ${new Date().toLocaleString()}**\n\n`
             );
-            await this.log("## Players");
-            await this.log("| Player | Initiative | HP | Statuses |");
-            await this.log("| --- | :-: | :-: | :-: |");
+            await append("## Players");
+            await append("| Player | Initiative | HP | Statuses |");
+            await append("| --- | :-: | :-: | :-: |");
             for (const player of param.players.sort(
                 (a, b) => b.initiative - a.initiative
             )) {
-                await this.log(
+                await append(
                     "|",
                     player.getName().replace("|", "\\|"),
                     "|",
@@ -90,13 +101,13 @@ export default class Logger {
                     "|"
                 );
             }
-            await this.log("## Creatures");
-            await this.log("| Creature | Initiative  | HP | Statuses |");
-            await this.log("| --- | :-: | :-: | :-: |");
+            await append("## Creatures");
+            await append("| Creature | Initiative  | HP | Statuses |");
+            await append("| --- | :-: | :-: | :-: |");
             for (const creature of param.creatures.sort(
                 (a, b) => b.initiative - a.initiative
             )) {
-                await this.log(
+                await append(
                     "|",
                     creature.getName().replace("|", "\\|"),
                     "|",
@@ -115,20 +126,36 @@ export default class Logger {
                 );
             }
 
-            await this.log("\n\n## Combat Log");
-            await this.log("\n### Round 1");
-            await this.log(
-                `\n##### ${tracker.getOrderedCreatures()[0].getName()}'s turn`
-            );
+            await append("\n\n## Combat Log");
+            await append("\n### Round 1");
+            const first = tracker.getOrderedCreatures()[0];
+            if (first) await append(`\n##### ${first.getName()}'s turn`);
         }
     }
-    async log(...msg: string[]) {
-        if (!this.enabled) return;
-        if (!this.file) return;
-        if (!(await this.adapter.exists(this.logFile))) {
-            await this.setLogFile(this.logFile);
-        }
-        await this.vault.append(this.file, `${msg.join(" ")}\n`);
+    private enqueue(generation: number, message: string[]) {
+        const operation = this.pending.then(async () => {
+            if (generation !== this.generation || !this.file) return;
+            let file = this.file;
+            const exists = await this.adapter.exists(this.logFile);
+            if (generation !== this.generation) return;
+            if (!exists) {
+                file = await this.vault.create(this.logFile, "");
+                if (generation !== this.generation) return;
+                this.file = file;
+            }
+            await this.vault.append(file, `${message.join(" ")}\n`);
+        });
+        // Keep later writes available after one failed append.
+        this.pending = operation.catch(() => {});
+        return operation;
+    }
+
+    log(...message: string[]) {
+        if (!this.enabled || !this.file) return;
+        this.enqueue(this.generation, message).catch((error: unknown) => {
+            console.error("Initiative Tracker could not write to the combat log.", error);
+            new Notice("Could not write to the combat log.");
+        });
     }
     public join(strings: string[], joiner: string = "and") {
         if (strings.length == 1) {

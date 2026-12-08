@@ -1,6 +1,7 @@
 import {
     type FrontMatterCache,
     Notice,
+    type Component,
     parseYaml,
     Plugin,
     TFile,
@@ -9,32 +10,36 @@ import {
 } from "obsidian";
 
 import {
+    BUILDER_ICON,
     BUILDER_VIEW,
     Conditions,
     CREATURE_TRACKER_VIEW,
     DEFAULT_SETTINGS,
-    INITIATIVE_TRACKER_VIEW,
-    registerIcons
+    INITIATIVE_TRACKER_VIEW
 } from "./utils";
 
 import { PLAYER_VIEW_VIEW } from "./utils/constants";
 import type { InitiativeTrackerData } from "./settings/settings.types";
+import { SyncedSettings } from "./settings/synced-settings";
+import { readPlayerNoteFields, unlinkPlayerNote } from "./settings/player-note";
+import type { BuilderState } from "./builder/builder.types";
 import type { InitiativeViewState } from "./tracker/view.types";
 import type { HomebrewCreature } from "./types/creatures";
 import type { SRDMonster } from "./types/creatures";
 import InitiativeTrackerSettings from "./settings/settings";
 import { EncounterBlock, EncounterParser } from "./encounter";
 import EncounterLine from "./encounter/ui/EncounterLine.svelte";
-import { Creature, getId } from "./utils/creature";
+import { Creature, getId, playerIdentity } from "./utils/creature";
 import TrackerView, { CreatureView } from "./tracker/view";
 import BuilderView from "./builder/view";
 import PlayerView from "./tracker/player-view";
 import { tracker } from "./tracker/stores/tracker";
+import { mountCombatantDetails } from "./tracker/combatant-details";
 import { EncounterSuggester } from "./encounter/editor-suggestor";
 import { API } from "./api/api";
 
 import "@javalent/fantasy-statblocks";
-import type { StackRoller } from "@javalent/dice-roller";
+import type { DiceRollerStack } from "./types/dice-roller";
 
 export default class InitiativeTracker extends Plugin {
     api = new API(this);
@@ -42,16 +47,15 @@ export default class InitiativeTracker extends Plugin {
     public tracker = tracker;
     playerCreatures: Map<string, Creature> = new Map();
     private lastCombatantLeaf: WorkspaceLeaf | null = null;
+    private syncedSettings: SyncedSettings;
     watchers: Map<TFile, HomebrewCreature> = new Map();
-    getRoller(str: string) {
+    getRoller(str: string): DiceRollerStack | null | undefined {
         if (!this.canUseDiceRoller) return;
-        const roller = window.DiceRoller.getRoller(str, "statblock");
-        if (roller === null) return null;
-        return roller as StackRoller;
+        return window.DiceRoller?.getRoller?.(str, "statblock");
     }
     get canUseDiceRoller() {
         if (window.DiceRoller != null) {
-            if (!window.DiceRoller.getRoller) {
+            if (typeof window.DiceRoller.getRoller !== "function") {
                 new Notice(
                     "Please update Dice Roller to the latest version to use with Initiative Tracker."
                 );
@@ -84,19 +88,16 @@ export default class InitiativeTracker extends Plugin {
     }
 
     getPlayerByName(name: string) {
-        if (!this.players.has(name)) return new Creature({ name });
-        return Creature.from(this.players.get(name));
+        const player = this.players.get(name);
+        return Creature.from({ ...player?.creature, ...player, name, player: true });
     }
     getPlayerNamesForParty(party: string): string[] {
         return this.data.parties?.find((p) => p.name === party)?.players ?? [];
     }
     getPlayersForParty(party: string) {
-        return (
-            this.data.parties
-                ?.find((p) => p.name == party)
-                ?.players.map((p) => this.getPlayerByName(p))
-                ?.filter((p) => p) ?? []
-        );
+        const names = new Map<string, string>();
+        for (const name of this.getPlayerNamesForParty(party)) names.set(playerIdentity({ name }), name);
+        return [...names.values()].map((name) => this.getPlayerByName(name));
     }
 
     get canUseStatBlocks(): boolean {
@@ -118,13 +119,27 @@ export default class InitiativeTracker extends Plugin {
         );
     }
 
-    addEncounter(name: string, encounter: InitiativeViewState) {
-        this.data.encounters[name] = encounter;
-        this.registerCommand(name);
+    async saveEncounter(name: string, encounter: InitiativeViewState, overwrite = false): Promise<boolean> {
+        let accepted = false;
+        await this.syncedSettings.reconcile(true, (data) => {
+            if (!overwrite && Object.hasOwn(data.encounters, name)) return;
+            accepted = true;
+            return { encounters: { ...data.encounters, [name]: encounter } };
+        });
+        return accepted;
     }
-    removeEncounter(name: string) {
-        delete this.data.encounters[name];
-        this.unregisterCommandsFor(name);
+
+    async removeEncounter(name: string) {
+        await this.syncedSettings.reconcile(true, (data) => {
+            if (!Object.hasOwn(data.encounters, name)) return;
+            const encounters = { ...data.encounters };
+            delete encounters[name];
+            return { encounters };
+        });
+    }
+
+    async importBuilderSettings(builder: BuilderState) {
+        await this.syncedSettings.reconcile(true, () => ({ builder }));
     }
 
     registerCommand(encounter: string) {
@@ -135,21 +150,22 @@ export default class InitiativeTracker extends Plugin {
                 // checking if the command should appear in the Command Palette
                 if (checking) {
                     // make sure the active view is a MarkdownView.
-                    return encounter in this.data.encounters;
+                    return Object.hasOwn(this.data.encounters, encounter);
                 }
-                if (!(encounter in this.data.encounters)) return;
-                tracker.new(this, this.data.encounters[encounter]);
+                if (Object.hasOwn(this.data.encounters, encounter)) {
+                    this.restoreBattle(this.data.encounters[encounter]);
+                }
             }
         });
     }
     unregisterCommandsFor(encounter: string) {
         if (
             this.app.commands.findCommand(
-                `initiative-tracker:start-${encounter}`
+                `${this.manifest.id}:start-${encounter}`
             )
         ) {
             delete this.app.commands.commands[
-                `initiative-tracker:start-${encounter}`
+                `${this.manifest.id}:start-${encounter}`
             ];
         }
     }
@@ -190,7 +206,9 @@ export default class InitiativeTracker extends Plugin {
                     name
                 ) as SRDMonster;
             }
-        } catch (e) {}
+        } catch (error) {
+            console.warn("Initiative Tracker could not look up", name, "in Fantasy Statblocks.", error);
+        }
         return null;
     }
     getCreatureFromBestiary(name: string) {
@@ -221,8 +239,10 @@ export default class InitiativeTracker extends Plugin {
     }
 
     async onload() {
-        registerIcons();
-
+        // On first trust, Obsidian may be replacing a restored placeholder
+        // while the newly enabled plugin registers its view factory.
+        const workspace = this.app.workspace;
+        const hadRestoredTracker = workspace.getLeavesOfType(INITIATIVE_TRACKER_VIEW).length > 0;
         await this.loadSettings();
 
         this.setBuilderIcon();
@@ -333,7 +353,7 @@ export default class InitiativeTracker extends Plugin {
                         ""
                     );
 
-                    const creatures = parseYaml("[" + definitions.trim() + "]");
+                    const creatures: unknown = parseYaml("[" + definitions.trim() + "]");
                     const parser = new EncounterParser(this);
                     const parsed = await parser.parse({ creatures });
 
@@ -351,6 +371,12 @@ export default class InitiativeTracker extends Plugin {
                             ...parsed,
                             plugin: this
                         }
+                    });
+                };
+                const render = () => {
+                    buildEncounter().catch((error: unknown) => {
+                        console.error("Could not read the inline encounter.", error);
+                        target.setText("Could not read this encounter. Check the creature list.");
                     });
                 };
                 if (
@@ -381,12 +407,12 @@ export default class InitiativeTracker extends Plugin {
                                 "inline"
                             ]);
                             loading.detach();
-                            buildEncounter();
+                            render();
                             unload();
                         }
                     );
                 } else {
-                    buildEncounter();
+                    render();
                 }
             }
         });
@@ -396,12 +422,12 @@ export default class InitiativeTracker extends Plugin {
         );
 
         this.app.workspace.onLayoutReady(async () => {
-            this.addTrackerView();
+            if (!hadRestoredTracker) await this.addTrackerView();
             //Update players from < 7.2
             for (const player of this.data.players) {
                 if (player.path) continue;
                 if (!player.note) continue;
-                const file = await this.app.metadataCache.getFirstLinkpathDest(
+                const file = this.app.metadataCache.getFirstLinkpathDest(
                     player.note,
                     ""
                 );
@@ -425,15 +451,9 @@ export default class InitiativeTracker extends Plugin {
                     const frontmatter: FrontMatterCache =
                         this.app.metadataCache.getFileCache(file)?.frontmatter;
                     if (!frontmatter) return;
-                    for (let player of players) {
-                        const { ac, hp, modifier, level, name } = frontmatter;
-                        player.ac = ac;
-                        player.hp = hp;
-                        player.modifier = modifier;
-                        player.level = level;
-                        player.name = name ? name : player.name;
-                        player["statblock-link"] =
-                            frontmatter["statblock-link"];
+                    for (const player of players) {
+                        const fields = readPlayerNoteFields(frontmatter);
+                        Object.assign(player, fields, { name: fields.name ?? player.name });
 
                         this.playerCreatures.set(
                             player.name,
@@ -442,8 +462,10 @@ export default class InitiativeTracker extends Plugin {
                         if (this.view) {
                             const creature = tracker
                                 .getOrderedCreatures()
-                                .find((c) => c.name == player.name);
+                                .find((c) => c.name === player.name);
                             if (creature) {
+                                creature.level = player.level;
+                                creature["statblock-link"] = player["statblock-link"];
                                 tracker.updateCreatures({
                                     creature,
                                     change: {
@@ -454,6 +476,7 @@ export default class InitiativeTracker extends Plugin {
                             }
                         }
                     }
+                    this.saveSettingsWithNotice();
                 })
             );
             this.registerEvent(
@@ -477,24 +500,31 @@ export default class InitiativeTracker extends Plugin {
                     );
                     if (!players.length) return;
                     for (const player of players) {
-                        player.path = null;
-                        player.note = null;
+                        unlinkPlayerNote(player);
+                        const stored = this.playerCreatures.get(player.name);
+                        if (stored) unlinkPlayerNote(stored);
+                        for (const creature of tracker.getOrderedCreatures()) {
+                            if (creature.player && creature.name === player.name) unlinkPlayerNote(creature);
+                        }
                     }
+                    tracker.updateState();
+                    this.saveSettingsWithNotice();
                 })
             );
         });
 
-        console.log("Initiative Tracker v" + this.manifest.version + " loaded");
     }
 
     addCommands() {
         this.addCommand({
             id: "open-tracker",
-            name: "Open Initiative Tracker",
+            name: "Open tracker",
             checkCallback: (checking) => {
                 if (!this.view) {
                     if (!checking) {
-                        this.addTrackerView();
+                        this.addTrackerView().catch((error: unknown) =>
+                            this.reportFailure("Could not open Initiative Tracker.", error)
+                        );
                     }
                     return true;
                 }
@@ -506,7 +536,9 @@ export default class InitiativeTracker extends Plugin {
             checkCallback: (checking) => {
                 if (!this.builder) {
                     if (!checking) {
-                        this.addBuilderView();
+                        this.addBuilderView().catch((error: unknown) =>
+                            this.reportFailure("Could not open Encounter Builder.", error)
+                        );
                     }
                     return true;
                 }
@@ -564,69 +596,44 @@ export default class InitiativeTracker extends Plugin {
         this.registerEvent(
             this.app.workspace.on(
                 "initiative-tracker:should-save",
-                async () => await this.saveSettings()
+                () => this.saveSettingsWithNotice()
             )
         );
         this.registerEvent(
             this.app.workspace.on(
                 "initiative-tracker:save-state",
-                async (state: InitiativeViewState) => {
+                (state: InitiativeViewState) => {
                     this.data.state = state;
-                    await this.saveSettings();
+                    this.saveSettingsWithNotice();
                 }
             )
         );
         this.registerEvent(
             this.app.workspace.on(
                 "initiative-tracker:start-encounter",
-                async (homebrews: HomebrewCreature[]) => {
-                    try {
-                        const creatures = homebrews.map((h) =>
-                            Creature.from(h).toJSON()
-                        );
-
-                        const view = this.view;
-                        if (!view) {
-                            await this.addTrackerView();
-                        }
-                        if (view) {
-                            tracker?.new(this, {
-                                creatures,
-                                state: false,
-                                name: null,
-                                round: 1,
-                                logFile: null,
-                                roll: true
-                            });
-                            this.app.workspace.revealLeaf(view.leaf);
-                        } else {
-                            new Notice(
-                                "Could not find the Initiative Tracker. Try reloading the note!"
-                            );
-                        }
-                    } catch (e) {
-                        new Notice(
-                            "There was an issue launching the encounter.\n\n" +
-                                (e as Error).message
-                        );
-                        console.error(e);
-                        return;
-                    }
+                (homebrews: HomebrewCreature[]) => {
+                    this.startEncounter(homebrews).catch((error: unknown) =>
+                        this.reportFailure("Could not start the encounter. Check the creature list and retry.", error)
+                    );
                 }
             )
         );
     }
 
-    async onunload() {
-        await this.saveSettings();
+    private async startEncounter(homebrews: HomebrewCreature[]) {
+        const creatures = homebrews.map((creature) => Creature.from(creature).toJSON());
+        if (!this.view) await this.addTrackerView();
+        const view = this.view;
+        if (!view) throw new Error("Initiative Tracker view is unavailable");
+        tracker.new(this, { creatures, state: false, name: null, round: 1, logFile: null, roll: true });
+        await this.app.workspace.revealLeaf(view.leaf);
+    }
 
-        this.app.workspace.detachLeavesOfType(INITIATIVE_TRACKER_VIEW);
-        this.app.workspace.detachLeavesOfType(PLAYER_VIEW_VIEW);
-        this.app.workspace.detachLeavesOfType(CREATURE_TRACKER_VIEW);
-        this.app.workspace.detachLeavesOfType(BUILDER_VIEW);
-
-        this.app.workspace.trigger("initiative-tracker:unloaded");
-        console.log("Initiative Tracker unloaded");
+    onunload() {
+        if (!this.syncedSettings) return;
+        this.saveSettings()
+            .then(() => this.app.workspace.trigger("initiative-tracker:unloaded"))
+            .catch((error: unknown) => this.reportFailure("Could not save Initiative Tracker on close.", error));
     }
 
     async addTrackerView() {
@@ -654,7 +661,7 @@ export default class InitiativeTracker extends Plugin {
         await this.app.workspace.getLeaf(true).setViewState({
             type: BUILDER_VIEW
         });
-        this.app.workspace.revealLeaf(this.builder.leaf);
+        if (this.builder) await this.app.workspace.revealLeaf(this.builder.leaf);
     }
     async updatePlayer(existing: HomebrewCreature, player: HomebrewCreature) {
         if (!this.playerCreatures.has(existing.name)) {
@@ -676,6 +683,13 @@ export default class InitiativeTracker extends Plugin {
 
         const view = this.view;
         if (view) {
+            for (const combatant of tracker.getOrderedCreatures()) {
+                if (!combatant.player || combatant.name !== existing.name) continue;
+                combatant.path = player.path;
+                combatant.note = player.note;
+                combatant.level = player.level;
+                combatant["statblock-link"] = player["statblock-link"];
+            }
             tracker.updateState();
         }
 
@@ -702,13 +716,14 @@ export default class InitiativeTracker extends Plugin {
     }
 
     async loadSettings() {
-        const data = Object.assign(
-            {},
-            { ...DEFAULT_SETTINGS },
-            await this.loadData()
-        );
-
-        this.data = data;
+        this.data = await this.readSettings() ?? { ...structuredClone(DEFAULT_SETTINGS), state: null };
+        this.syncedSettings = new SyncedSettings(this.data, {
+            current: () => this.data,
+            read: () => this.readSettings(),
+            apply: (data) => this.applySyncedSettings(data),
+            write: (data) => this.saveData(data)
+        });
+        tracker.setData(this.data, this.app.workspace);
         if (this.data.statuses?.some((c) => !c.id)) {
             for (const condition of this.data.statuses) {
                 condition.id =
@@ -719,22 +734,80 @@ export default class InitiativeTracker extends Plugin {
             await this.saveSettings();
         }
 
-        this.data.version = this.manifest.version
+        this.data.version = this.manifest.version.split("-")[0]
             .split(".")
             .map((n) => Number(n));
     }
 
+    private async readSettings(): Promise<InitiativeTrackerData | null> {
+        const data: unknown = await this.loadData();
+        if (data == null) return null;
+        if (typeof data !== "object" || Array.isArray(data) ||
+            ("players" in data && !Array.isArray(data.players)) ||
+            ("parties" in data && !Array.isArray(data.parties)) ||
+            ("encounters" in data && (data.encounters === null || typeof data.encounters !== "object" || Array.isArray(data.encounters)))) {
+            throw new Error("Invalid Initiative Tracker settings file");
+        }
+        return { ...structuredClone(DEFAULT_SETTINGS), state: null, ...data };
+    }
+
+    private applySyncedSettings(data: InitiativeTrackerData) {
+        const { state, players, encounters, builder } = this.data;
+        Object.assign(this.data, data);
+        if (builder?.sidebarIcon !== data.builder?.sidebarIcon) this.setBuilderIcon();
+        if (players !== data.players) {
+            this.playerCreatures = new Map(data.players.map((player) => [player.name, Creature.from(player)]));
+        }
+        if (encounters !== data.encounters) {
+            for (const name of Object.keys(encounters)) {
+                if (!Object.hasOwn(data.encounters, name)) this.unregisterCommandsFor(name);
+            }
+            for (const name of Object.keys(data.encounters)) {
+                if (!Object.hasOwn(encounters, name)) this.registerCommand(name);
+            }
+        }
+        tracker.setData(this.data, this.app.workspace);
+        if (state !== data.state && data.state?.creatures && this.view) {
+            this.restoreBattle(data.state, false);
+        }
+    }
+
+    async onExternalSettingsChange() {
+        try {
+            await this.syncedSettings?.reconcile(false);
+        } catch (error) {
+            this.reportFailure("Could not refresh Initiative Tracker data. The current tracker was kept.", error);
+        }
+    }
+
     async saveSettings() {
-        await this.saveData(this.data);
-        tracker.setData(this.data);
+        await this.syncedSettings.reconcile(true);
+    }
+    saveSettingsWithNotice(message = "Initiative Tracker could not save your changes. They are still open. Try again.") {
+        this.saveSettings().catch((error: unknown) => this.reportFailure(message, error));
+    }
+    reportFailure(message: string, error: unknown) {
+        console.error(message, error);
+        new Notice(message);
+    }
+
+    restoreBattle(state: InitiativeViewState, persist = true) {
+        try {
+            tracker.new(this, state, { useSavedRoster: true, persist });
+        } catch (error) {
+            this.reportFailure("Could not restore the battle. The current tracker was kept.", error);
+        }
     }
     private getActiveCombatant(): CreatureView | undefined {
-        if (
-            this.lastCombatantLeaf?.view instanceof CreatureView
-        ) {
-            return this.lastCombatantLeaf.view;
+        const last = this.lastCombatantLeaf;
+        if (last?.view instanceof CreatureView && this.app.workspace.getLeavesOfType(CREATURE_TRACKER_VIEW).includes(last)) {
+            return last.view;
         }
+        this.lastCombatantLeaf = null;
         return this.combatant;
+    }
+    attachCombatantDetails(creature: Creature, target: HTMLElement, owner: Component = this) {
+        return mountCombatantDetails(this, creature, target, owner);
     }
     async openCombatant(creature: Creature, newLeaf: boolean = false) {
         if (!this.canUseStatBlocks) return;
@@ -747,25 +820,28 @@ export default class InitiativeTracker extends Plugin {
             this.lastCombatantLeaf = leaf;
             const view = leaf.view as CreatureView;
             await view.render(creature);
-            this.app.workspace.revealLeaf(leaf);
+            await this.app.workspace.revealLeaf(leaf);
         } else {
             this.lastCombatantLeaf = existing.leaf;
             await existing.render(creature);
-            this.app.workspace.revealLeaf(existing.leaf);
+            await this.app.workspace.revealLeaf(existing.leaf);
         }
     }
     private _builderIcon: HTMLElement;
     setBuilderIcon() {
-        if (this.data.builder.sidebarIcon) {
-            this._builderIcon = this.addRibbonIcon(
-                BUILDER_VIEW,
+        if (this.data.builder?.sidebarIcon) {
+            this._builderIcon ??= this.addRibbonIcon(
+                BUILDER_ICON,
                 "Initiative Tracker Encounter Builder",
                 () => {
-                    this.addBuilderView();
+                    this.addBuilderView().catch((error: unknown) =>
+                        this.reportFailure("Could not open Encounter Builder.", error)
+                    );
                 }
             );
         } else {
             this._builderIcon?.detach();
+            this._builderIcon = undefined;
         }
     }
 }

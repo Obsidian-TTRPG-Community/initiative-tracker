@@ -1,96 +1,60 @@
 import { type TableHeaderState, SortFunctions } from "src/builder/builder.types";
-import { Modal, Setting, TextAreaComponent } from "obsidian";
-import { EditorView } from "@codemirror/view";
-import { editorFromTextArea } from "../../../utils/editor/index";
+import { Modal, Setting } from "obsidian";
 
 export class EditModal extends Modal {
     public header: TableHeaderState;
     public editing: boolean;
-    editor: EditorView;
-    public canceled = false;
-    onOpen() {
-        this.titleEl.setText(this.editing ? "Edit Header" : "Create Header");
-        this.display();
-    }
-    display() {
-        this.contentEl.empty();
-        new Setting(this.contentEl).setName("Display Text").addText((t) =>
-            t.setValue(this.header.text).onChange((v) => {
-                this.header.text = v;
-            })
-        );
-        new Setting(this.contentEl)
-            .setName("Linked Property")
-            .addText((t) =>
-                t
-                    .setValue(this.header.field)
-                    .onChange((v) => (this.header.field = v))
-            );
-        new Setting(this.contentEl)
-            .setName("Sort Type")
-            .setDesc(
-                "This determines how the field is sorted. Use the appropriate type for the data type of the field."
-            )
-            .addDropdown((t) => {
-                t.addOption(`${SortFunctions.LOCAL_COMPARE}`, "String");
-                t.addOption(`${SortFunctions.CONVERT_FRACTION}`, "Number");
-                t.addOption(`${SortFunctions.CUSTOM}`, "Custom");
-                t.setValue(`${this.header.type}`).onChange((v) => {
-                    this.header.type = Number(v);
-                    if (this.header.type == SortFunctions.CUSTOM) {
-                        this.header.func = ``;
-                    } else {
-                        delete this.header.func;
-                    }
-                    this.display();
-                });
-            });
-        if ("func" in this.header) {
-            new Setting(this.contentEl)
-                .setName("Custom Sorting Function")
-                .setDesc(
-                    createFragment((e) => {
-                        e.createSpan({
-                            text: "Specify a custom sorting JavaScript function."
-                        });
-                        e.createEl("br");
-                        e.createEl("br");
+    public canceled = true;
 
-                        e.createSpan({
-                            text: "This function receives two monster objects, "
-                        });
-                        e.createEl("code", { text: "a" });
-                        e.createSpan({ text: " and " });
-                        e.createEl("code", { text: "b" });
-                        e.createSpan({
-                            text: ", and must return a number. The number determines sort order."
-                        });
-                    })
-                );
-            const component = new TextAreaComponent(this.contentEl).setValue(
-                this.header.func!
-            );
-            component.inputEl.addClass("initiative-tracker-textarea");
-            this.editor = editorFromTextArea(
-                component.inputEl,
-                EditorView.updateListener.of((update) => {
-                    if (update.docChanged) {
-                        this.header.func = update.state.doc.toString();
-                    }
-                })
-            );
-        }
-        new Setting(this.contentEl).addButton((b) => {
-            b.setButtonText("Cancel")
-                .setCta()
-                .onClick(() => {
-                    this.canceled = true;
-                    this.close();
-                });
+    onOpen() {
+        this.titleEl.setText(this.editing ? "Edit column" : "Add column");
+
+        const save = () => {
+            this.header.text = this.header.text.trim();
+            this.header.field = this.header.field.trim();
+            if (!this.header.text || !this.header.field) return;
+            this.canceled = false;
+            this.close();
+        };
+        new Setting(this.contentEl).setName("Display name").addText((field) => {
+            field.setValue(this.header.text).onChange((value) => {
+                this.header.text = value;
+            });
+            field.inputEl.setAttribute("aria-label", "Display name");
         });
-    }
-    close() {
-        this.editor?.destroy();
-        super.close();
+        new Setting(this.contentEl).setName("Linked property").addText((field) => {
+            field.setValue(this.header.field).onChange((value) => {
+                this.header.field = value;
+            });
+            field.inputEl.setAttribute("aria-label", "Linked property");
+        });
+        new Setting(this.contentEl)
+            .setName("Sort as")
+            .setDesc("Numbers also accept fractions such as 1/4.")
+            .addDropdown((dropdown) => {
+                dropdown.addOption(String(SortFunctions.LOCAL_COMPARE), "Text");
+                dropdown.addOption(String(SortFunctions.CONVERT_FRACTION), "Number or fraction");
+                dropdown.setValue(this.header.type === SortFunctions.CONVERT_FRACTION
+                    ? String(SortFunctions.CONVERT_FRACTION)
+                    : String(SortFunctions.LOCAL_COMPARE));
+                dropdown.onChange((value) => {
+                    this.header.type = Number(value);
+                });
+                dropdown.selectEl.setAttribute("aria-label", "Sort as");
+            });
+
+        if (typeof this.header.func === "string" || this.header.type === SortFunctions.LEGACY_CUSTOM) {
+            new Setting(this.contentEl)
+                .setName("Saved sort script")
+                .setDesc("Kept for reference. Legacy columns sort by the linked property's text until you choose another sort order.");
+            this.contentEl.createEl("textarea", {
+                cls: "initiative-tracker-saved-sort",
+                attr: { readonly: "", "aria-label": "Saved sort script" }
+            }).value = this.header.func ?? "";
+        }
+
+        new Setting(this.contentEl)
+            .addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
+            .addButton((button) => button.setButtonText("Save column").setCta().onClick(save));
     }
 }

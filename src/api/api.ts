@@ -62,14 +62,15 @@ export class API {
             this.plugin,
             rollHP,
             ...creatures.map((c) => Creature.from(c))
+        ).catch((error: unknown) =>
+            this.plugin.reportFailure("Could not add creatures to Initiative Tracker.", error)
         );
     }
     newEncounter(state?: InitiativeViewState) {
-        if (state?.creatures) {
-            state.creatures = state.creatures.map((c) =>
-                Creature.from(c).toJSON()
-            );
-        }
-        this.#tracker.new(this.plugin, state);
+        const encounter = state?.creatures ? {
+            ...state,
+            creatures: state.creatures.map((creature) => ({ ...Creature.from(creature).toJSON(), ...creature }))
+        } : state;
+        this.#tracker.new(this.plugin, encounter);
     }
 }

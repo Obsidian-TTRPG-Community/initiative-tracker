@@ -19,17 +19,17 @@ body {
     background-color: inherit;
 }
 
-.initiative-tracker-additional-container .initiative-tracker-players {
+.initiative-tracker-settings .initiative-tracker-players {
     display: grid;
-    grid-template-columns: 3fr 1fr 1fr 1fr 1fr auto;
     gap: 0.5rem;
 }
 
-.initiative-tracker-settings
-    .initiative-tracker-additional-container
-    .initiative-tracker-players
-    .initiative-tracker-player {
-    display: contents;
+.initiative-tracker-settings .initiative-tracker-players > .initiative-tracker-player {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) repeat(4, minmax(0, 1fr)) 4.5rem;
+    gap: 0.5rem;
+    align-items: center;
+    overflow-wrap: anywhere;
 }
 .initiative-tracker-settings
     .initiative-tracker-additional-container
@@ -137,16 +137,6 @@ body {
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
-.initiative-tracker-settings .coffee {
-    width: 60%;
-    color: var(--text-faint);
-    margin: 1rem auto;
-    text-align: center;
-}
-.initiative-tracker-settings .coffee img {
-    height: 30px;
-}
-
 .creature-view-container {
     padding: 0.5rem;
 }
@@ -172,53 +162,47 @@ body {
     display: inline-block;
 }
 
-.initiative-tracker-settings details > summary {
-    outline: none;
-    display: block !important;
-    list-style: none !important;
-    list-style-type: none !important;
+.initiative-tracker-settings .initiative-tracker-section-setting {
+    display: block;
+    padding: 0;
+    border: 0;
+}
+
+.initiative-tracker-settings .initiative-tracker-section-setting > .setting-item-control {
+    display: block;
+}
+
+.initiative-tracker-settings details.initiative-tracker-additional-container > summary {
+    display: block;
+    list-style: none;
     min-height: 1rem;
+    padding-inline-end: 2rem;
     border-top-left-radius: 0.1rem;
     border-top-right-radius: 0.1rem;
+    border-bottom: 1px solid var(--background-modifier-border);
     cursor: pointer;
     position: relative;
 }
 
-.initiative-tracker-settings details > summary::-webkit-details-marker,
-.initiative-tracker-settings details > summary::marker {
-    display: none !important;
+.initiative-tracker-settings details.initiative-tracker-additional-container > summary::-webkit-details-marker {
+    display: none;
 }
 
-.initiative-tracker-settings details > summary > .collapser {
-    position: absolute;
-    top: 50%;
-    right: 8px;
-    transform: translateY(-50%);
+.initiative-tracker-settings details.initiative-tracker-additional-container > summary::marker {
     content: "";
 }
 
-.initiative-tracker-settings details > summary > .collapser > .handle {
-    transform: rotate(0deg);
+.initiative-tracker-settings summary > .initiative-tracker-disclosure-icon {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 8px;
+    display: flex;
+    transform: translateY(-50%);
     transition: transform 0.25s;
-    background-color: currentColor;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-size: contain;
-    mask-size: contain;
-    -webkit-mask-image: var(--admonition-details-icon);
-    mask-image: var(--admonition-details-icon);
-    width: 20px;
-    height: 20px;
 }
 
-.initiative-tracker-settings details[open] > summary > .collapser > .handle {
-    transform: rotate(90deg);
-}
-.initiative-tracker-settings details > summary {
-    border-bottom: 1px solid var(--background-modifier-border);
-}
-.initiative-tracker-settings details > summary {
-    border-bottom: 1px solid var(--background-modifier-border);
+.initiative-tracker-settings details[open] > summary > .initiative-tracker-disclosure-icon {
+    transform: translateY(-50%) rotate(90deg);
 }
 
 .initiative-tracker-warning {
@@ -242,9 +226,10 @@ body {
     justify-content: flex-end;
 }
 
-.initiative-tracker-textarea + .cm-editor {
-    height: 200px;
-    margin-bottom: 1rem;
+.initiative-tracker-saved-sort {
+    width: 100%;
+    min-height: 6rem;
+    font-family: var(--font-monospace);
 }
 
 .initiative-tracker.suggestion-item .name,
