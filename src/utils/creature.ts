@@ -50,6 +50,16 @@ function readCreatureModifier(value: unknown): number | number[] | undefined {
     if (typeof value === "string" && !isNaN(Number(value))) return Number(value);
 }
 
+function readCreatureHP(value: unknown): number {
+    if (typeof value === "string") {
+        const text = value.trim();
+        // Fantasy Statblocks also accepts an average followed by its hit dice in parentheses.
+        const average = /^(\d+(?:\.\d+)?)\s*\(\s*\d*d\d+(?:\s*[+-]\s*(?:\d*d\d+|\d+))*\s*\)$/i.exec(text)?.[1];
+        value = Number(average ?? text);
+    }
+    return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 export class Creature {
     active: boolean;
     name: string;
@@ -128,7 +138,7 @@ export class Creature {
         this.setModifier(creature.modifier);
         this.current_ac = this.ac = creature.ac ?? undefined;
         this.dirty_ac = false;
-        this.max = this.current_max = creature.hp ? Number(creature.hp) : 0;
+        this.max = this.current_max = readCreatureHP(creature.hp);
         this.note = creature.note;
         this.level = creature.level;
         this.player = creature.player;
@@ -239,7 +249,7 @@ export class Creature {
 
         this.setModifier(creature.modifier);
 
-        this.current_max = this.max = creature.hp ? Number(creature.hp) : 0;
+        this.current_max = this.max = readCreatureHP(creature.hp);
 
         if (this.hp > this.max) this.hp = this.max;
 

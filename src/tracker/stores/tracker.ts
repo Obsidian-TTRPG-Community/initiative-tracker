@@ -800,7 +800,7 @@ function createTracker() {
         ) =>
             updateAndSave((creatures) => {
                 if (plugin.canUseDiceRoller && roll) {
-                    setCreatureHP(items, plugin, roll);
+                    setCreatureHP(items, plugin);
                 }
 
                 creatures.push(...items);
@@ -828,7 +828,7 @@ function createTracker() {
                 return creatures;
             }),
         addPrepared: (plugin: InitiativeTracker, rollHP: boolean, ...items: Creature[]) => updateAndSave((creatures) => {
-            if (plugin.canUseDiceRoller && rollHP) setCreatureHP(items, plugin, true);
+            if (plugin.canUseDiceRoller && rollHP) setCreatureHP(items, plugin);
             items.forEach(c => { c.active = false; });
             creatures.push(...items);
             setNumbers(creatures);
@@ -905,8 +905,9 @@ function createTracker() {
                 }
             }
             if (!state || (!state.state && state.roll)) rollIntiative(plugin, next);
-            if (plugin.canUseDiceRoller && !state?.state && (state?.rollHP ?? plugin.data.rollHP)) {
-                setCreatureHP(next, plugin);
+            const rollHP = state?.rollHP ?? (state?.roll ? plugin.data.rollHP : false);
+            if (plugin.canUseDiceRoller && !state?.state && rollHP) {
+                setCreatureHP(next.filter(creature => !creature.player || creature.rollHP === true), plugin);
             }
             setNumbers(next);
 
@@ -1056,14 +1057,11 @@ export const tracker = createTracker();
 
 function setCreatureHP(
     creatures: Creature[],
-    plugin: InitiativeTracker,
-    rollHP = false
+    plugin: InitiativeTracker
 ) {
     for (const creature of creatures) {
-        if (!creature.rollHP && !rollHP) continue;
-        if (!creature.hit_dice?.length) continue;
-        let roller = plugin.getRoller(creature.hit_dice);
-        if (!roller) continue;
-        creature.hp = creature.max = creature.current_max = roller.rollSync();
+        if (creature.rollHP === false || !creature.hit_dice?.trim()) continue;
+        const hp = plugin.getRoller(creature.hit_dice)?.rollSync();
+        if (Number.isFinite(hp)) creature.hp = creature.max = creature.current_max = hp;
     }
 }
