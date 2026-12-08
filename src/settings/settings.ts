@@ -33,6 +33,14 @@ import type { HomebrewCreature } from "src/types/creatures";
 type TrackerControl = { name: string; desc: string; render: (setting: Setting) => void };
 
 export default class InitiativeTrackerSettings extends PluginSettingTab {
+    private stopWatchingBestiary?: () => void;
+
+    hide() {
+        this.stopWatchingBestiary?.();
+        this.stopWatchingBestiary = undefined;
+        super.hide();
+    }
+
     constructor(private plugin: InitiativeTracker) {
         super(plugin.app, plugin);
     }
@@ -938,51 +946,37 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
             this.plugin.data.openState.plugin = containerEl.open;
         };
         this.addSectionSummary(containerEl, "Plugin Integrations");
-        if (this.plugin.data.sync && !this.plugin.canUseStatBlocks) {
-            this.plugin.data.sync = false;
-            this.plugin.saveSettingsWithNotice();
-        }
-        new Setting(containerEl)
+        this.stopWatchingBestiary?.();
+        const sync = new Setting(containerEl)
             .setName("Sync Monsters from Fantasy Statblocks")
-            .setDesc(
-                createFragment((e) => {
-                    e.createSpan({
-                        text: "Homebrew creatures saved to the Fantasy Statblocks plugin will be available to use."
-                    });
-                    if (!this.plugin.canUseStatBlocks) {
-                        e.createEl("br");
-                        e.createEl("br");
-                        e.createSpan({
-                            text: "Install and enable the "
-                        });
-                        e.createEl("a", {
-                            text: "Fantasy Statblocks",
-                            href: "obsidian://show-plugin?id=obsidian-5e-statblocks"
-                        });
-                        e.createSpan({
-                            text: " plugin to use homebrew creatures."
-                        });
-                    }
-                })
-            )
-            .addToggle((t) => {
-                t.setDisabled(!this.plugin.canUseStatBlocks).setValue(
-                    this.plugin.data.sync
-                );
-                t.onChange((v) => {
-                    this.plugin.data.sync = v;
-                    this.plugin.saveSettingsWithNotice();
-                    this._displayIntegrations(containerEl);
-                });
+            .setDesc("Make creatures from Fantasy Statblocks available in the bestiary and new encounter lookups.");
+        const help = sync.descEl.createDiv();
+        help.appendText("Install and enable a supported version of ");
+        help.createEl("a", {
+            text: "Fantasy Statblocks",
+            href: "obsidian://show-plugin?id=obsidian-5e-statblocks"
+        });
+        help.appendText(" to sync creatures.");
+
+        const synced = new Setting(containerEl).setClass("initiative-synced");
+        setIcon(synced.nameEl, "check-in-circle");
+        synced.nameEl.createSpan({ text: "Synced" });
+
+        sync.addToggle((toggle) => {
+            toggle.onChange((enabled) => {
+                this.plugin.data.sync = enabled;
+                this.plugin.saveSettingsWithNotice();
             });
-        if (this.plugin.data.sync) {
-            const synced = new Setting(containerEl).setDesc(
-                `${this.plugin.bestiary.length} creatures synced.`
-            );
-            synced.settingEl.addClass("initiative-synced");
-            setIcon(synced.nameEl, "check-in-circle");
-            synced.nameEl.appendChild(createSpan({ text: "Synced" }));
-        }
+            this.stopWatchingBestiary = this.plugin.bestiaryCatalogue.subscribe(({ available, enabled, creatures }) => {
+                toggle.setDisabled(!available).setValue(enabled);
+                if (available) help.hide();
+                else help.show();
+                if (available && enabled) {
+                    synced.setDesc(creatures.length === 1 ? "1 creature synced." : `${creatures.length} creatures synced.`);
+                    synced.settingEl.show();
+                } else synced.settingEl.hide();
+            });
+        });
 
         new Setting(containerEl)
             .setName("Initiative Formula")

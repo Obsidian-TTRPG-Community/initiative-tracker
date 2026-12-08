@@ -27,6 +27,7 @@
     import { EncounterParser, equivalent } from "../src/encounter";
     import { expandEncounterCreatures } from "../src/encounter/encounter-creatures";
     import { EncounterSuggester } from "../src/encounter/editor-suggestor";
+    import { createFilterStore } from "../src/builder/stores/filter/filter";
     import { createTable } from "../src/builder/stores/table/table";
     import BestiaryCreature from "../src/builder/view/creatures/Creature.svelte";
     import { SyncedSettings } from "../src/settings/synced-settings";
@@ -128,7 +129,7 @@
     const headers = table?.allHeaders ?? readable([]);
     const bestiary = table?.creatures ?? readable([]);
     setContext("table", table);
-    if (builderMode) Object.assign((window as any).fixture, { table, createTable });
+    if (builderMode) Object.assign((window as any).fixture, { table, createTable, createFilterStore });
 </script>
 
 <main class="obsidian-initiative-tracker">
