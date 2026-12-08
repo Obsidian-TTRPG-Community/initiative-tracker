@@ -5,6 +5,7 @@
     import PlayerView from "../src/tracker/player/PlayerView.svelte";
     import { sharesInitiative } from "../src/utils/shared-initiative";
     import { setContext } from "svelte";
+    import { Scope } from "obsidian";
     import { get, readable } from "svelte/store";
     import { tracker } from "../src/tracker/stores/tracker";
     import type { InitiativeViewState } from "../src/tracker/view.types";
@@ -32,7 +33,21 @@
 
     const { quickHealth, updateSession, updating } = tracker;
     const saved = JSON.parse(localStorage.getItem("beta-fixture") ?? "null");
+    const scope = new Scope();
+    const scopes = [scope];
+    window.addEventListener("keydown", event => {
+        if (scopes.at(-1).handleKey(event) !== false) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
     const plugin: any = {
+        app: {
+            scope,
+            keymap: {
+                pushScope(scoped: Scope) { scopes.push(scoped); },
+                popScope(scoped: Scope) { scopes.splice(scopes.indexOf(scoped), 1); }
+            }
+        },
         data: { ...structuredClone(DEFAULT_SETTINGS), ...(saved ?? {}), autoStatus: false },
         async saveSettings() { localStorage.setItem("beta-fixture", JSON.stringify(this.data)); tracker.setData(this.data); },
         getCreatureFromBestiary() { return null; },
@@ -60,9 +75,9 @@
             return () => {};
         }
     };
-    plugin.app = { workspace: { trigger: (_name: string, state: unknown) => {
+    plugin.app.workspace = { trigger: (_name: string, state: unknown) => {
         plugin.data.state = state; void plugin.saveSettings();
-    }, revealLeaf() {} } };
+    }, revealLeaf() {} };
     (window as any).app = plugin.app;
     const log: unknown[] = [];
     tracker.setData(plugin.data, plugin.app.workspace);

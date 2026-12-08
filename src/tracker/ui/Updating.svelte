@@ -9,6 +9,7 @@
     import { floatingPanel } from "./floating-panel";
     import { accessibleName } from "src/ui/tooltip";
     import NumberEntry from "src/ui/NumberEntry.svelte";
+    import ConditionPicker from "./ConditionPicker.svelte";
     import { prefersTouchInput } from "./viewport";
     const plugin = getContext<InitiativeTracker>("plugin");
     const { updating, updateTarget, updateSession, ordered } = tracker;
@@ -104,9 +105,10 @@
                     </div>
                 {/if}
             {/if}
-            {#if !touch || customCondition}
-                <div class="input-status"><label>Condition<input type="text" list={touch ? undefined : "coz-effect-conditions"} bind:value={status} on:keydown={(e) => { if(e.key === 'Enter') { e.preventDefault(); addStatus(); } }} /></label>
-                    {#if !touch}<datalist id="coz-effect-conditions">{#each plugin.data.statuses as condition}<option value={condition.name} />{/each}</datalist>{/if}
+            {#if !touch}
+                <ConditionPicker names={plugin.data.statuses.map(condition => condition.name)} bind:value={status} on:add={() => addStatus()} />
+            {:else if customCondition}
+                <div class="input-status"><label>Condition<input type="text" bind:value={status} on:keydown={(e) => { if(e.key === 'Enter') { e.preventDefault(); addStatus(); } }} /></label>
                     <button type="button" on:click={() => addStatus()} disabled={!status.trim()}>Add to effect</button>
                 </div>
             {/if}
