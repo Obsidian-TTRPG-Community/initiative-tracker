@@ -350,6 +350,67 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     });
     check("condition amounts are independent and persist, and name-only saves keep ordinary conditions");
 
+    const hitPoints = await page.evaluate(() => {
+        const { Creature, parser, plugin } = fixture;
+        const source = { name: "Myla", hp: "20 (4d6 + 4)", hit_dice: "4d6+4" };
+        const originals = plugin.getCreatureFromBestiary;
+        plugin.getCreatureFromBestiary = name => name === source.name ? Creature.from(source) : undefined;
+        try {
+            const rows = parser.parseRawCreatures([
+                { 1: "Myla" },
+                { 1: { creature: "Myla", hp: 0 } },
+                { 1: "Myla, 7" },
+                { 1: { creature: "Myla", hp: "invalid" } },
+            ], true);
+            return {
+                base: ["20 (4d6 + 4)", "48 (4d12 + 16)", "65 (12d8 + 12)", 0, "12", undefined, "20 (invalid)", Infinity]
+                    .map(hp => new Creature({ name: "Unit", hp }).hp),
+                rows: [...rows].map(([row, quantity]) =>
+                    [quantity, Creature.new(row).toJSON().hp, row.rollHP, row.hit_dice]),
+            };
+        } finally {
+            plugin.getCreatureFromBestiary = originals;
+        }
+    });
+    assert.deepEqual(hitPoints, { base: [20, 48, 65, 0, 12, 0, 0, 0],
+        rows: [[1, 20, true, "4d6+4"], [1, 0, false, "4d6+4"], [1, 7, false, "4d6+4"], [1, 20, true, "4d6+4"]] });
+    check("statblock averages become fixed HP and explicit HP overrides retain their own copy and maximum");
+
+    const rolledHP = await page.evaluate(() => {
+        const { Creature, plugin, tracker } = fixture;
+        const original = [plugin.canUseDiceRoller, plugin.getRoller, plugin.data.rollHP];
+        const expressions = [];
+        plugin.canUseDiceRoller = true;
+        plugin.getRoller = expression => ({
+            rollSync() {
+                expressions.push(expression);
+                return expression === "invalid" ? NaN : 17;
+            },
+        });
+        plugin.data.rollHP = true;
+        try {
+            const creatures = [
+                {name: "Roll", hp: 20, hit_dice: "4d6+4"},
+                {name: "Fixed", hp: 0, hit_dice: "4d6+4", rollHP: false},
+                {name: "No dice", hp: 5},
+                {name: "Bad roll", hp: 8, hit_dice: "invalid"},
+            ].map(definition => new Creature(definition).toJSON());
+            tracker.new(plugin, { creatures, rollHP: true }, { useSavedRoster: true });
+            const rolled = tracker.getEncounterState().creatures;
+            const values = rolled.map(({ currentHP, currentMaxHP }) => [currentHP, currentMaxHP]);
+            rolled[0].currentHP = 2;
+            rolled[0].rollHP = true;
+            tracker.new(plugin, { creatures: rolled }, { useSavedRoster: true, persist: false });
+            return { values, expressions, restored: tracker.getEncounterState().creatures[0].currentHP };
+        } finally {
+            [plugin.canUseDiceRoller, plugin.getRoller, plugin.data.rollHP] = original;
+        }
+    });
+    assert.deepEqual(rolledHP, {
+        values: [[17, 17], [0, 0], [5, 5], [8, 8]], expressions: ["4d6+4", "invalid"], restored: 2,
+    });
+    check("global HP rolls affect eligible creatures once and legacy battle restores keep damage");
+
     const restoredModifiers = await page.evaluate(() => {
         const { Creature, plugin, tracker } = fixture;
         const modifiers = [[4], [4, -1], 0];

@@ -814,7 +814,8 @@ export default class InitiativeTracker extends Plugin {
 
     restoreBattle(state: InitiativeViewState, persist = true) {
         try {
-            tracker.new(this, state, { useSavedRoster: true, persist });
+            // A background restore keeps the saved HP even if rolling is enabled.
+            tracker.new(this, persist ? state : { ...state, rollHP: false }, { useSavedRoster: true, persist });
         } catch (error) {
             this.reportFailure("Could not restore the battle. The current tracker was kept.", error);
         }

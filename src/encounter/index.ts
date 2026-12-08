@@ -264,8 +264,7 @@ export class EncounterParser {
             mod: number | number[],
             xp: number,
             hidden: boolean = false,
-            friendly: boolean = false,
-            rollHP: boolean = globalRollHP;
+            friendly: boolean = false;
 
         if (typeof monster == "string") {
             let description = monster;
@@ -340,9 +339,6 @@ export class EncounterParser {
             friendly = monster.friend === true || monster.ally === true;
         }
 
-        if (hp) {
-            rollHP = false;
-        }
         if (!name || typeof name != "string") return {};
         let existing = this.plugin.getCreatureFromBestiary(name);
         let creature = existing
@@ -350,13 +346,13 @@ export class EncounterParser {
             : new Creature({ name });
 
         creature.display = display;
-        creature.hp = hp ?? creature.hp;
+        if (hp !== undefined) creature.hp = creature.max = creature.current_max = hp;
         creature.ac = ac ?? creature.ac;
         creature.modifier = mod ?? creature.modifier;
         creature.xp = xp ?? creature.xp;
         creature.hidden = hidden ?? creature.hidden;
         creature.friendly = friendly ?? creature.friendly;
-        creature.rollHP = rollHP ?? globalRollHP ?? creature.rollHP;
+        creature.rollHP = hp === undefined ? globalRollHP : false;
         if (isRecord(monster)) {
             if (monster.baseColor === null) creature.baseColor = undefined;
             else if (typeof monster.baseColor === "string" && /^#[0-9a-f]{6}$/i.test(monster.baseColor)) {
