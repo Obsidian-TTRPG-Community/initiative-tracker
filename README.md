@@ -2,7 +2,7 @@
 
 Run tabletop combat from your Obsidian session notes. Prepare an encounter, enter the party’s initiative rolls, and keep hit points, armour class, conditions and turn order together as you play.
 
-**Jeremy Valentine (Javalent)** created Initiative Tracker. The **Obsidian TTRPG Community** now maintains it.
+**Jeremy Valentine (Javalent)** created Initiative Tracker. The **Obsidian TTRPG Community** now maintains it. A massive thank you to him for his incredible work.
 
 [Obsidian directory](https://community.obsidian.md/plugins/initiative-tracker) · [Switching from Community Edition](#switching-from-community-edition) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues)
 
