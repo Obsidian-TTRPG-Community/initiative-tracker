@@ -312,6 +312,44 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     assert.deepEqual(edited, { afterHpEdit: "Wolf 2", afterAlias: "Shadowfang", afterClear: "Wolf 2", peer: "Wolf 1", hp: 9 });
     check("HP-only edits keep the suffix, renaming starts from the new alias, and a cleared alias falls back to the creature name");
 
+    const conditions = await page.evaluate(() => {
+        const { Creature, plugin, tracker } = fixture;
+        const initial = plugin.data.statuses;
+        const template = { name: "Sickened", id: "sickened", description: "", hasAmount: true, startingAmount: 4 };
+        plugin.data.statuses = [...initial, template];
+        const rows = ["Rat A","Rat B"].map(name => new Creature({ name }));
+        for(const row of rows) row.addCondition(template);
+        tracker.set(rows);
+        tracker.changeCondition(rows[0], [...rows[0].status][0], 3);
+        const state = tracker.getEncounterState();
+        const old = rows[0].toJSON();
+        delete old.statusAmounts;
+        old.status.push("Grappled");
+        const restored = state.creatures.map(row => Creature.fromJSON(row, plugin));
+        const amounts = restored.map(row => [...row.status][0].amount);
+        const templateAfterEdit = template.amount ?? null;
+        // Earlier builds could save a changed amount in the template.
+        Object.assign(template, { amount: 2 });
+        const first = Creature.fromJSON(old, plugin);
+        const second = Creature.fromJSON(old, plugin);
+        [...first.status][0].amount = 1;
+        tracker.changeCondition(rows[0], [...rows[0].status][0], 0);
+        plugin.data.statuses = initial;
+        return {
+            saved: state.creatures.map(row => row.statusAmounts),
+            amounts,
+            old: [...second.status].map(({name,amount})=>[name,amount ?? null]),
+            removed: rows[0].status.size,
+            other: [...rows[1].status][0].amount,
+            template: templateAfterEdit
+        };
+    });
+    assert.deepEqual(conditions, {
+        saved:[{Sickened:3},{Sickened:4}], amounts:[3,4], old:[["Sickened",4],["Grappled",null]],
+        removed:0, other:4, template:null
+    });
+    check("condition amounts are independent and persist, and name-only saves keep ordinary conditions");
+
     const restoredModifiers = await page.evaluate(() => {
         const { Creature, plugin, tracker } = fixture;
         const modifiers = [[4], [4, -1], 0];

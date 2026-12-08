@@ -2,6 +2,18 @@ import type { Condition } from "src/types/creatures";
 
 
 
+export function conditionAmount(condition: Condition): number | undefined {
+    if (!condition.hasAmount) return undefined;
+    if (Number.isFinite(condition.amount) && condition.amount >= 0) return condition.amount;
+    if (Number.isFinite(condition.startingAmount) && condition.startingAmount >= 0) return condition.startingAmount;
+    return 1;
+}
+
+export function formatCondition(condition: Condition): string {
+    const amount = conditionAmount(condition);
+    return amount === undefined ? condition.name : `${condition.name} (${amount})`;
+}
+
 export const Conditions: Condition[] = [
     {
         name: "Blinded",

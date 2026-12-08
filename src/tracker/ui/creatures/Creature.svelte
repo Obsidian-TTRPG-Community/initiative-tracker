@@ -108,12 +108,8 @@
             {#each [...statuses] as status}
                 <Status
                     {status}
-                    on:remove={() => {
-                        tracker.updateCreatures({
-                            creature,
-                            change: { remove_status: [status] }
-                        });
-                    }}
+                    on:changeAmount={({ detail }) => tracker.changeCondition(creature, status, detail)}
+                    on:remove={() => tracker.changeCondition(creature, status)}
                 />
             {/each}
         </div>

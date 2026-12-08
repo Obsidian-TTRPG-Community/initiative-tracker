@@ -2,7 +2,7 @@ import type { Condition } from "src/types/creatures";
 import type { HomebrewCreature } from "src/types/creatures";
 import type { SRDMonster } from "src/types/creatures";
 import type { CreatureState } from "src/types/creatures";
-import { Conditions } from ".";
+import { Conditions, conditionAmount } from "./conditions";
 import { DEFAULT_UNDEFINED } from "./constants";
 import type InitiativeTracker from "src/main";
 
@@ -106,9 +106,10 @@ export class Creature {
     }
     addCondition(condition: Condition) {
         if (this.autoUnconsciousName === condition.name) this.autoUnconsciousName = undefined;
-        if (![...this.status].find(cond => cond.name === condition.name && cond.amount === condition.amount)) {
-            this.status.add(condition);
-        }
+        const applied = { ...condition, amount: conditionAmount(condition) };
+        const existing = [...this.status].find(status => status.name === applied.name);
+        if (existing) Object.assign(existing, applied);
+        else this.status.add(applied);
     }
     removeCondition(condition: Condition) {
         if (this.autoUnconsciousName === condition.name) this.autoUnconsciousName = undefined;
@@ -258,6 +259,10 @@ export class Creature {
     }
 
     toJSON(): CreatureState {
+        const statusAmounts = Object.fromEntries([...this.status].flatMap(condition => {
+            const amount = conditionAmount(condition);
+            return amount === undefined ? [] : [[condition.name, amount]];
+        }));
         return {
             name: this.name,
             display: this.display,
@@ -278,6 +283,7 @@ export class Creature {
             currentHP: this.hp,
             tempHP: this.temp,
             status: Array.from(this.status).map((c) => c.name),
+            ...(Object.keys(statusAmounts).length ? { statusAmounts } : {}),
             autoUnconsciousName: this.autoUnconsciousName,
             enabled: this.enabled,
             level: this.level,
@@ -309,21 +315,17 @@ export class Creature {
         creature.hp = state.currentHP ?? creature.current_max;
         creature.current_ac = state.currentAC ?? creature.ac;
         creature.manualOrder = state.manualOrder;
-        let statuses: Condition[] = [];
-        for (const status of state.status ?? []) {
-            const existing = Conditions.find(({ name }) => status == name);
-            if (existing) {
-                statuses.push(existing);
-            } else {
-                statuses.push({
-                    name: status,
-                    description: null,
-                    id: getId()
-                });
-            }
+        for (const name of state.status ?? []) {
+            const existing: Condition = plugin.data?.statuses?.find(condition => condition.name === name) ??
+                Conditions.find(condition => condition.name === name) ??
+                { name, description: null, id: getId() };
+            const amount = state.statusAmounts?.[name];
+            creature.addCondition(typeof amount === "number"
+                ? { ...existing, hasAmount: true, amount }
+                : { ...existing, amount: existing.startingAmount ?? existing.amount });
         }
-        creature.status = new Set(statuses);
-        creature.autoUnconsciousName = statuses.some(s => s.name === state.autoUnconsciousName) ? state.autoUnconsciousName : undefined;
+        creature.autoUnconsciousName = [...creature.status].some(s => s.name === state.autoUnconsciousName)
+            ? state.autoUnconsciousName : undefined;
         creature.active = state.active;
         creature.baseColor = state.baseColor;
         return creature;
