@@ -68,7 +68,7 @@ export default class InitiativeTracker extends Plugin {
 
     getInitiativeValue(modifier: number | number[] = 0): number {
         const bonus = typeof modifier === "number" ? modifier : modifier.reduce((sum, part) => sum + part, 0);
-        const defaultIfNoResult = Math.floor(Math.random() * 19 + 1) + bonus;
+        const defaultIfNoResult = Math.floor(Math.random() * 20) + 1 + bonus;
         if (!this.canUseDiceRoller) {
             return defaultIfNoResult;
         }
