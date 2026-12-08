@@ -68,7 +68,7 @@ export class Creature {
     id: string;
     xp: number;
     viewing: boolean = false;
-    number = 0;
+    number?: number;
     display: string;
     friendly: boolean = false;
     "statblock-link": string;
@@ -168,15 +168,13 @@ export class Creature {
         return DEFAULT_UNDEFINED;
     }
 
+    getBaseName() {
+        return typeof this.display === "string" && this.display.trim() ? this.display : this.name ?? "";
+    }
+
     getName() {
-        let name = [this.display ?? this.name];
-        /* if (this.display) {
-            return this.display;
-        } */
-        if (this.number > 0) {
-            name.push(`${this.number}`);
-        }
-        return name.join(" ");
+        const name = this.getBaseName();
+        return this.number > 0 ? `${name} ${this.number}` : name;
     }
     getStatblockLink(): string {
         const value = this["statblock-link"];
@@ -290,7 +288,11 @@ export class Creature {
         const source = state.player && !state.builderPlaceholder
             ? plugin.getPlayerByName(state.name)
             : undefined;
-        const creature = new Creature({ ...source?.creature, ...state }, state.initiative);
+        const { number, ...properties } = state;
+        const creature = new Creature({ ...source?.creature, ...properties }, state.initiative);
+        if (!creature.player && Number.isSafeInteger(number) && number >= 0) {
+            creature.number = number;
+        }
         creature.enabled = state.enabled ?? true;
 
         creature.temp = state.tempHP ? state.tempHP : 0;

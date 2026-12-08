@@ -25,6 +25,7 @@
     export let adding: Writable<Array<[Creature, number]>>;
     export let editing: Writable<Creature>;
     export let isEditing: boolean;
+    export let displayName = "";
 
     editing.subscribe((c) => {
         if (!c) return;
@@ -222,7 +223,11 @@
         <div>
             <label for="add-display">Display Name</label>
             <input
-                bind:value={creature.display}
+                value={isEditing ? displayName : creature.display ?? ""}
+                on:input={(event) => {
+                    if (isEditing) displayName = event.currentTarget.value;
+                    else creature.display = event.currentTarget.value;
+                }}
                 bind:this={displayNameInput}
                 id="add-display"
                 type="text"
