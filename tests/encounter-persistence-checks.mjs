@@ -222,4 +222,93 @@ export async function runEncounterPersistenceChecks(page, url, check) {
         cleared: allKeys
     });
     check("encounter suggestions offer every key in an empty block and only missing keys in populated YAML");
+
+    const labels = await page.evaluate(async () => {
+        const { Creature, plugin, parser, tracker, get } = fixture;
+        plugin.getCreatureFromBestiary = () => null;
+        const parsed = await parser.parse({ creatures: [
+            [["Wolf", "Shadowfang"]], [["Wolf", "Ironclaw"]], [["Wolf", "Duskrider"]],
+            "Wolf", "Wolf", [["Dire Wolf", "Wolf 1"]],
+        ] });
+        const rows = [...parsed.creatures].flatMap(([creature, count]) =>
+            Array.from({ length: count }, () => Creature.new(creature).toJSON()));
+        tracker.new(plugin, { creatures: rows }, { useSavedRoster: true, persist: false });
+        return get(tracker).map((creature) => creature.getName());
+    });
+    assert.deepEqual(labels, ["Shadowfang", "Ironclaw", "Duskrider", "Wolf 2", "Wolf 3", "Wolf 1"]);
+    check("new encounters use unsuffixed unique aliases and reserve explicit aliases that look like numbered names");
+
+    const reinforcements = await page.evaluate(async () => {
+        const { Creature, plugin, tracker, get } = fixture;
+        const wolf = (id, display) => new Creature({ id, name: "Wolf", display, hp: 11 }, 10);
+        const getLabels = () => Object.fromEntries(get(tracker).map((creature) => [creature.id, creature.getName()]));
+        const original = [wolf("shadowfang", "Shadowfang"), wolf("wolf-1"), wolf("wolf-2")];
+        tracker.new(plugin, { state: true, round: 2, creatures: original.map((creature, index) => ({
+            ...creature.toJSON(), active: index === 0,
+        })) }, { useSavedRoster: true });
+        const initial = getLabels();
+        await tracker.add(plugin, false, wolf("shadowfang-1", "Shadowfang"), wolf("shadowfang-2", "Shadowfang"));
+        const withAliases = getLabels();
+        tracker.remove(...get(tracker).filter(({ id }) => ["shadowfang-1", "wolf-1"].includes(id)));
+        tracker.addPrepared(plugin, false, wolf("shadowfang-3", "Shadowfang"), wolf("wolf-3"));
+        const afterChanges = getLabels();
+        const snapshot = JSON.parse(JSON.stringify(tracker.getEncounterState()));
+        const assigned = Object.fromEntries(snapshot.creatures.map(({ id, number }) => [id, number]));
+        tracker.new(plugin, snapshot, { useSavedRoster: true });
+        const afterReload = getLabels();
+        const loaded = tracker.getEncounterState();
+        return { initial, withAliases, afterChanges, assigned, afterReload, activePreserved:
+            loaded.creatures.find(({ active }) => active)?.id === snapshot.creatures.find(({ active }) => active)?.id && loaded.state };
+    });
+    const stableLabels = { shadowfang: "Shadowfang", "wolf-2": "Wolf 2", "shadowfang-2": "Shadowfang 2", "shadowfang-3": "Shadowfang 3", "wolf-3": "Wolf 3" };
+    assert.deepEqual(reinforcements, {
+        initial: { shadowfang: "Shadowfang", "wolf-1": "Wolf 1", "wolf-2": "Wolf 2" },
+        withAliases: { shadowfang: "Shadowfang", "wolf-1": "Wolf 1", "wolf-2": "Wolf 2", "shadowfang-1": "Shadowfang 1", "shadowfang-2": "Shadowfang 2" },
+        afterChanges: stableLabels,
+        assigned: { shadowfang: 0, "wolf-2": 2, "shadowfang-2": 2, "shadowfang-3": 3, "wolf-3": 3 },
+        afterReload: stableLabels,
+        activePreserved: true,
+    });
+    check("multi-add and removal keep existing numbered and unsuffixed labels through a saved battle round trip");
+
+    const oldSave = await page.evaluate(async () => {
+        const { Creature, log, plugin, tracker, get } = fixture;
+        const wolf = (id, name, display) => new Creature({ id, name, display, hp: 11 }, 10);
+        tracker.new(plugin, { creatures: [
+            { ...wolf("recorded", "Wolf", "Rook").toJSON(), number: 7 },
+            wolf("old-first", "Wolf").toJSON(), { ...wolf("old-second", "Wolf").toJSON(), display: 123 },
+        ] }, { useSavedRoster: true });
+        const recorded = get(tracker).find(({ id }) => id === "recorded");
+        tracker.openEffect(recorded);
+        tracker.doUpdate("2", [], "");
+        const lastLog = log.at(-1)[0].name;
+        await tracker.add(plugin, false, wolf("incoming", "Dire Wolf", "Rook"));
+        return {
+            labels: get(tracker).map((creature) => creature.getName()), hp: recorded.hp, lastLog,
+            added: log.at(-1), snapshot: tracker.getEncounterState().creatures.map(({ id, number }) => [id, number]),
+        };
+    });
+    assert.deepEqual(oldSave, { labels: ["Rook 7", "Wolf 1", "Wolf 2", "Rook 8"], hp: 9, lastLog: "Rook 7", added: "Rook 8",
+        snapshot: [["recorded", 7], ["old-first", 1], ["old-second", 2], ["incoming", 8]] });
+    check("old snapshots preserve supplied numbers, generate missing suffixes, and log the resolved combatant label");
+
+    const edited = await page.evaluate(() => {
+        const { Creature, plugin, tracker, get } = fixture;
+        const wolves = [new Creature({ id: "untouched", name: "Wolf", hp: 11 }), new Creature({ id: "edited", name: "Wolf", hp: 11 })];
+        tracker.new(plugin, { creatures: wolves.map((creature) => creature.toJSON()) }, { useSavedRoster: true });
+        const [peer, target] = get(tracker);
+        target.hp = 9;
+        tracker.replace(target, target);
+        const afterHpEdit = target.getName();
+        const beforeAlias = target.getBaseName();
+        target.display = "Shadowfang";
+        tracker.replace(target, target, beforeAlias);
+        const afterAlias = target.getName();
+        const beforeClear = target.getBaseName();
+        target.display = "   ";
+        tracker.replace(target, target, beforeClear);
+        return { afterHpEdit, afterAlias, afterClear: target.getName(), peer: peer.getName(), hp: target.hp };
+    });
+    assert.deepEqual(edited, { afterHpEdit: "Wolf 2", afterAlias: "Shadowfang", afterClear: "Wolf 2", peer: "Wolf 1", hp: 9 });
+    check("HP-only edits keep the suffix, renaming starts from the new alias, and a cleared alias falls back to the creature name");
 }

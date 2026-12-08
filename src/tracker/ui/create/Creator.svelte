@@ -18,6 +18,8 @@
 
     const adding = writable<Array<[Creature, number]>>([]);
     const editing = writable<Creature>(creature);
+    const originalName = creature?.getBaseName();
+    let displayName = typeof creature?.display === "string" ? creature.display : "";
 
     const cancel = (node: HTMLElement) => {
         new ButtonComponent(node)
@@ -42,7 +44,8 @@
                         creature.dirty_ac = false;
                     }
 
-                    tracker.replace(creature, $editing);
+                    $editing.display = displayName.trim() ? displayName : undefined;
+                    tracker.replace(creature, $editing, originalName);
                 } else {
                     const creatures = $adding.flatMap(([creature, amount]) => {
                         return [...Array(amount).keys()].map((k) =>
@@ -77,7 +80,7 @@
         class="initiative-tracker-creator"
         class:editing={isEditing || Platform.isMobile}
     >
-        <Create {plugin} {editing} {adding} {isEditing} />
+        <Create {plugin} {editing} {adding} {isEditing} bind:displayName />
         {#if !isEditing && !Platform.isMobile}
             <div class="creator-list">
                 <List {adding} {editing} {rollHP} />

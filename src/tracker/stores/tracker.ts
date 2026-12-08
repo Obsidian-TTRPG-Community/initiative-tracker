@@ -164,14 +164,19 @@ function createTracker() {
         creatures: Creature[],
         ...updates: CreatureUpdates[]
     ) => {
+        let assignNumbers = false;
         for (const { creature, change } of updates) {
             if (Number.isFinite(change.initiative)) {
                 creature.initiative = Number(change.initiative);
                 logNewInitiative(creature);
             }
-            if (change.name) {
+            if (change.name && change.name !== creature.name) {
+                const previousName = creature.getBaseName();
                 creature.name = change.name;
-                creature.number = 0;
+                if (!creature.player && creature.getBaseName() !== previousName) {
+                    creature.number = undefined;
+                    assignNumbers = true;
+                }
             }
             if (change.hp) {
                 // Reduce temp HP first
@@ -282,8 +287,10 @@ function createTracker() {
             }
             if (!creatures.includes(creature)) {
                 creatures.push(creature);
+                assignNumbers = true;
             }
         }
+        if (assignNumbers) setNumbers(creatures);
         return creatures;
     };
     const updateCreatures = (...updates: CreatureUpdates[]) =>
@@ -297,6 +304,7 @@ function createTracker() {
             creatures: (active ? get(ordered) : get(creatures)).map((creature, index) => {
                 const row = creature.toJSON();
                 if (active) row.manualOrder = index;
+                if (!creature.player && creature.number != null) row.number = creature.number;
                 return row;
             }),
             state: active,
@@ -320,24 +328,36 @@ function createTracker() {
     }
 
     const setNumbers = (list: Creature[]) => {
-        for (let i = 0; i < list.length; i++) {
-            const creature = list[i];
-            if (
-                creature.player ||
-                list.filter((c) => c.name == creature.name).length == 1
-            ) {
-                continue;
-            }
-            if (creature.number > 0) continue;
-            const prior = list
-                .filter((c) =>
-                    c.display
-                        ? c.display == creature.display
-                        : c.name == creature.name
-                )
-                .map((c) => c.number);
+        const groups = new Map<string, Creature[]>();
+        const usedNames = new Set<string>();
+        for (const creature of list) {
+            if (creature.player || creature.number != null) usedNames.add(creature.getName());
+            if (creature.player) continue;
+            const name = creature.getBaseName();
+            const group = groups.get(name) ?? [];
+            group.push(creature);
+            groups.set(name, group);
+        }
 
-            creature.number = prior?.length ? Math.max(...prior) + 1 : 1;
+        // Reserve unique names before generating suffixes, including explicit aliases such as “Wolf 1”.
+        for (const [name, group] of groups) {
+            if (group.length === 1 && group[0].number == null && !usedNames.has(name)) {
+                group[0].number = 0;
+                usedNames.add(name);
+            }
+        }
+
+        const nextNumber = (number: number) => number < Number.MAX_SAFE_INTEGER ? number + 1 : 1;
+        for (const [name, group] of groups) {
+            const highest = group.reduce((number, creature) => Math.max(number, creature.number ?? 0), 0);
+            let number = nextNumber(highest);
+            for (const creature of group) {
+                if (creature.number != null) continue;
+                while (usedNames.has(`${name} ${number}`)) number = nextNumber(number);
+                creature.number = number;
+                usedNames.add(creature.getName());
+                number = nextNumber(number);
+            }
         }
     };
 
@@ -477,8 +497,13 @@ function createTracker() {
                     if (!isNaN(Number(change.initiative))) {
                         creature.initiative = change.initiative;
                     }
-                    if (typeof change.name == "string") {
+                    if (typeof change.name === "string" && change.name !== creature.name) {
+                        const previousName = creature.getBaseName();
                         creature.name = change.name;
+                        if (!creature.player && creature.getBaseName() !== previousName) {
+                            creature.number = undefined;
+                            setNumbers(creatures);
+                        }
                     }
                     if ("hidden" in change) {
                         creature.hidden = change.hidden;
@@ -549,12 +574,8 @@ function createTracker() {
                         (entry.saved && !healing ? 0.5 : 1) *
                         (entry.resist && !healing ? 0.5 : 1) *
                         Number(entry.customMod);
-                    const name = [creature.name];
-                    if (creature.number > 0) {
-                        name.push(`${creature.number}`);
-                    }
                     const message: UpdateLogMessage = {
-                        name: name.join(" "),
+                        name: creature.getName(),
                         hp: null,
                         temp: false,
                         max: false,
@@ -780,11 +801,11 @@ function createTracker() {
                     }
                 }
                 rollIntiative(plugin, toRoll);
+                setNumbers(creatures);
                 _logger?.log(
-                    _logger?.join(items.map((c) => c.name)),
+                    _logger?.join(items.map((c) => c.getName())),
                     "added to the combat."
                 );
-                setNumbers(creatures);
                 return creatures;
             }),
         addPrepared: (plugin: InitiativeTracker, rollHP: boolean, ...items: Creature[]) => updateAndSave((creatures) => {
@@ -799,13 +820,16 @@ function createTracker() {
                 creatures = creatures.filter((m) => !items.includes(m));
 
                 _logger?.log(
-                    _logger?.join(items.map((c) => c.name)),
+                    _logger?.join(items.map((c) => c.getName())),
                     "removed from the combat."
                 );
                 return creatures;
             }),
-        replace: (old: Creature, replacer: Creature) => {
+        replace: (old: Creature, replacer: Creature, previousName = old.getBaseName()) => {
             updateAndSave((creatures) => {
+                if (!replacer.player) {
+                    replacer.number = replacer.getBaseName() === previousName ? old.number : undefined;
+                }
                 creatures.splice(creatures.indexOf(old), 1, replacer);
                 setNumbers(creatures);
                 return creatures;
