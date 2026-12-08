@@ -4,7 +4,6 @@
     import { tooltip } from "src/ui/tooltip";
     import EncounterLibrary from "src/ui/EncounterLibrary.svelte";
     import { START_ENCOUNTER } from "src/utils";
-    import { tracker } from "src/tracker/stores/tracker";
     import { validateEncounterState, type InitiativeViewState } from "src/tracker/view.types";
     import { Creature as CreatureModel } from "src/utils/creature";
     import { encounter } from "../../stores/encounter";
@@ -31,10 +30,8 @@
         builderPlayers: savePlayerSelection($players), name: $name, round: 1,
         state: false, logFile: null, newLog: true, roll: true, rollHP
     });
-    async function start() {
-        if (!plugin.view) await plugin.addTrackerView();
-        tracker.new(plugin, snapshot(), { useSavedRoster: true });
-        plugin.app.workspace.revealLeaf(plugin.view.leaf);
+    function start() {
+        return plugin.startEncounter(snapshot(), true);
     }
     function load(saved: InitiativeViewState) {
         validateEncounterState(saved);

@@ -47,6 +47,8 @@ export default class InitiativeTracker extends Plugin {
     public tracker = tracker;
     playerCreatures: Map<string, Creature> = new Map();
     private lastCombatantLeaf: WorkspaceLeaf | null = null;
+    private creatingTrackerLeaf: Promise<WorkspaceLeaf> | undefined;
+    private pendingEncounterStarts = 0;
     private syncedSettings: SyncedSettings;
     watchers: Map<TFile, HomebrewCreature> = new Map();
     getRoller(str: string): DiceRollerStack | null | undefined {
@@ -522,7 +524,7 @@ export default class InitiativeTracker extends Plugin {
             checkCallback: (checking) => {
                 if (!this.view) {
                     if (!checking) {
-                        this.addTrackerView().catch((error: unknown) =>
+                        this.revealTrackerView().catch((error: unknown) =>
                             this.reportFailure("Could not open Initiative Tracker.", error)
                         );
                     }
@@ -612,7 +614,7 @@ export default class InitiativeTracker extends Plugin {
             this.app.workspace.on(
                 "initiative-tracker:start-encounter",
                 (homebrews: HomebrewCreature[]) => {
-                    this.startEncounter(homebrews).catch((error: unknown) =>
+                    this.startEncounterFromCreatures(homebrews).catch((error: unknown) =>
                         this.reportFailure("Could not start the encounter. Check the creature list and retry.", error)
                     );
                 }
@@ -620,13 +622,26 @@ export default class InitiativeTracker extends Plugin {
         );
     }
 
-    private async startEncounter(homebrews: HomebrewCreature[]) {
+    private async startEncounterFromCreatures(homebrews: HomebrewCreature[]) {
         const creatures = homebrews.map((creature) => Creature.from(creature).toJSON());
-        if (!this.view) await this.addTrackerView();
-        const view = this.view;
-        if (!view) throw new Error("Initiative Tracker view is unavailable");
-        tracker.new(this, { creatures, state: false, name: null, round: 1, logFile: null, roll: true });
-        await this.app.workspace.revealLeaf(view.leaf);
+        await this.startEncounter({ creatures, state: false, name: null, round: 1, logFile: null, roll: true });
+    }
+
+    get startingEncounter() {
+        return this.pendingEncounterStarts > 0;
+    }
+
+    async startEncounter(state: InitiativeViewState, useSavedRoster = false) {
+        this.pendingEncounterStarts++;
+        try {
+            // The pane restores the previous battle while it loads. Set the new encounter afterwards.
+            await this.revealTrackerView();
+            tracker.new(this, state, { useSavedRoster });
+        } catch (error) {
+            this.reportFailure("Could not start the encounter. Check the creature list and retry.", error);
+        } finally {
+            this.pendingEncounterStarts--;
+        }
     }
 
     onunload() {
@@ -636,17 +651,23 @@ export default class InitiativeTracker extends Plugin {
             .catch((error: unknown) => this.reportFailure("Could not save Initiative Tracker on close.", error));
     }
 
-    async addTrackerView() {
-        if (
-            this.app.workspace.getLeavesOfType(INITIATIVE_TRACKER_VIEW)?.length
-        ) {
-            return;
+    async addTrackerView(): Promise<WorkspaceLeaf> {
+        const workspace = this.app.workspace;
+        const existing = workspace.getLeavesOfType(INITIATIVE_TRACKER_VIEW)[0];
+        if (existing) return existing;
+
+        this.creatingTrackerLeaf ??= workspace.ensureSideLeaf(
+            INITIATIVE_TRACKER_VIEW, "right", { active: false }
+        ).finally(() => { this.creatingTrackerLeaf = undefined; });
+        return this.creatingTrackerLeaf;
+    }
+
+    private async revealTrackerView() {
+        const leaf = this.view?.leaf ?? await this.addTrackerView();
+        await this.app.workspace.revealLeaf(leaf);
+        if (!(leaf.view instanceof TrackerView)) {
+            throw new Error("Initiative Tracker view is unavailable");
         }
-        await this.app.workspace.ensureSideLeaf(
-            INITIATIVE_TRACKER_VIEW,
-            "right",
-            { active: false }
-        );
     }
     get builder() {
         const leaves = this.app.workspace.getLeavesOfType(BUILDER_VIEW);

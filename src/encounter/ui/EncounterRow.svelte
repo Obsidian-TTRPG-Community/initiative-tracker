@@ -56,12 +56,7 @@
         new ExtraButtonComponent(node)
             .setIcon(START_ENCOUNTER)
             .setTooltip("Begin Encounter")
-            .onClick(async () => {
-                if (!plugin.view) {
-                    await plugin.addTrackerView();
-                }
-
-                const view = plugin.view;
+            .onClick(() => {
                 const creatures = [...creatureMap]
                     .map(([creature, number]) => {
                         if (isNaN(Number(number)) || number < 1)
@@ -75,7 +70,7 @@
                     plugin.getPlayerByName(p).toJSON()
                 );
 
-                tracker.new(plugin, {
+                return plugin.startEncounter({
                     creatures: [...playerList, ...creatures],
                     name,
                     round: 1,
@@ -84,8 +79,7 @@
                     newLog: true,
                     roll: true,
                     rollHP
-                }, { useSavedRoster });
-                plugin.app.workspace.revealLeaf(view.leaf);
+                }, useSavedRoster);
             });
     };
 

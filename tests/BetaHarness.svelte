@@ -7,6 +7,7 @@
     import { setContext } from "svelte";
     import { get, readable } from "svelte/store";
     import { tracker } from "../src/tracker/stores/tracker";
+    import type { InitiativeViewState } from "../src/tracker/view.types";
     import { Creature } from "../src/utils/creature";
     import { DEFAULT_SETTINGS } from "../src/utils/constants";
     import { recentColours } from "../src/utils/recent-colours";
@@ -45,6 +46,9 @@
         saveSettingsWithNotice() { Promise.resolve(this.saveSettings()).catch(console.error); },
         async removeEncounter(name: string) { delete this.data.encounters[name]; await this.saveSettings(); },
         view: { leaf: {} },
+        startEncounter(state: InitiativeViewState, useSavedRoster: boolean) {
+            tracker.new(this, state, { useSavedRoster });
+        },
         canUseDiceRoller: false,
         getInitiativeValue() { return 10; },
         players: new Map(), bestiary: [{name:"Ogre",hp:59,ac:11,modifier:1}],

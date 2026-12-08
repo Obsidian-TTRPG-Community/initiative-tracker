@@ -38,12 +38,7 @@
     const openButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);
     };
-    const open = async () => {
-        if (!plugin.view) {
-            await plugin.addTrackerView();
-        }
-
-        const view = plugin.view;
+    const open = () => {
         const creatures: Creature[] = [...creatureMap]
             .map(([creature, number]) => {
                 if (isNaN(Number(number)) || number < 1) return [creature];
@@ -53,7 +48,7 @@
             })
             .flat();
 
-        tracker.new(plugin, {
+        return plugin.startEncounter({
             creatures: creatures.map((c) => c.toJSON()),
             name: null,
             state: false,
@@ -62,7 +57,6 @@
             newLog: true,
             roll: true
         });
-        plugin.app.workspace.revealLeaf(view.leaf);
     };
 
     const addButton = (node: HTMLElement) => {
