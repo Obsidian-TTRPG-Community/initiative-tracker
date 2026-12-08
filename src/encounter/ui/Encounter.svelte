@@ -2,7 +2,8 @@
     import { ExtraButtonComponent, setIcon } from "obsidian";
     import { getRpgSystem, DICE, RANDOM_HP, START_ENCOUNTER } from "src/utils";
 
-    import { Creature } from "src/utils/creature";
+    import type { Creature } from "src/utils/creature";
+    import { expandEncounterCreatures } from "../encounter-creatures";
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
     import type { CreatureState } from "src/types/creatures";
@@ -57,14 +58,7 @@
     };
 
     const open = () => {
-        const creatures: Creature[] = [...creatureMap]
-            .map(([creature, number]) => {
-                if (isNaN(Number(number)) || number < 1) return [creature];
-                return [...Array(number).keys()].map((v) =>
-                    Creature.new(creature)
-                );
-            })
-            .flat();
+        const creatures = expandEncounterCreatures(creatureMap);
         const transformedCreatures: CreatureState[] = [];
         const combinedPlayers = [
             ...(party ? plugin.getPlayerNamesForParty(party) : []),
@@ -99,14 +93,7 @@
         if (!plugin.view) {
             await plugin.addTrackerView();
         }
-        const creatures: Creature[] = [...creatureMap]
-            .map(([creature, number]) => {
-                if (isNaN(Number(number)) || number < 1) return [creature];
-                return [...Array(number).keys()].map((v) =>
-                    Creature.new(creature)
-                );
-            })
-            .flat();
+        const creatures = expandEncounterCreatures(creatureMap);
         for (const player of players) {
             if (!$tracker.find((creature) => creature.name === player)) {
                 creatures.push(plugin.getPlayerByName(player));

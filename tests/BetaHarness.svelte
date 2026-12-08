@@ -24,6 +24,7 @@
     import { players as builderPlayers } from "../src/builder/stores/players";
     import { expandEncounter, groupEncounterCreatures, encounterBlockCreatures } from "../src/builder/encounter-creatures";
     import { EncounterParser, equivalent } from "../src/encounter";
+    import { expandEncounterCreatures } from "../src/encounter/encounter-creatures";
     import { EncounterSuggester } from "../src/encounter/editor-suggestor";
     import { createTable } from "../src/builder/stores/table/table";
     import BestiaryCreature from "../src/builder/view/creatures/Creature.svelte";
@@ -104,7 +105,7 @@
         builderPlayers.add({ isPlayer: false, enabled: true, count: 4, level: 1 });
         encounter.add(catalogueGoblin);
         Object.assign((window as any).fixture, { encounter, builderPlayers, catalogueGoblin,
-            expandEncounter, groupEncounterCreatures, encounterBlockCreatures, parser: new EncounterParser(plugin) });
+            expandEncounter, groupEncounterCreatures, encounterBlockCreatures, expandEncounterCreatures, parser: new EncounterParser(plugin) });
     }
     const table = builderMode ? createTable(plugin, [catalogueGoblin,
         { name: "Zero XP", hp: 30, ac: 14, cr: "5", xp: 0 },

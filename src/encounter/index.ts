@@ -2,6 +2,7 @@ import { MarkdownRenderChild, Notice, parseYaml } from "obsidian";
 import type InitiativeTracker from "../main";
 import { Creature, isInitiativeModifier, parseInitiativeModifier, parsePlayerLevel } from "../utils/creature";
 
+import { retryBestiaryLookup } from "./encounter-creatures";
 import EncounterUI from "./ui/Encounter.svelte";
 import EncounterTable from "./ui/EncounterTable.svelte";
 
@@ -340,26 +341,32 @@ export class EncounterParser {
         }
 
         if (!name || typeof name != "string") return {};
-        let existing = this.plugin.getCreatureFromBestiary(name);
-        let creature = existing
-            ? Creature.from(existing)
-            : new Creature({ name });
-
-        creature.display = display;
-        if (hp !== undefined) creature.hp = creature.max = creature.current_max = hp;
-        creature.ac = ac ?? creature.ac;
-        creature.modifier = mod ?? creature.modifier;
-        creature.xp = xp ?? creature.xp;
-        creature.hidden = hidden ?? creature.hidden;
-        creature.friendly = friendly ?? creature.friendly;
-        creature.rollHP = hp === undefined ? globalRollHP : false;
-        if (isRecord(monster)) {
-            if (monster.baseColor === null) creature.baseColor = undefined;
-            else if (typeof monster.baseColor === "string" && /^#[0-9a-f]{6}$/i.test(monster.baseColor)) {
-                creature.baseColor = monster.baseColor.toUpperCase();
+        const applyOverrides = (creature: Creature) => {
+            creature.display = display;
+            if (hp !== undefined) creature.hp = creature.max = creature.current_max = hp;
+            creature.ac = ac ?? creature.ac;
+            creature.modifier = mod ?? creature.modifier;
+            creature.xp = xp ?? creature.xp;
+            creature.hidden = hidden ?? creature.hidden;
+            creature.friendly = friendly ?? creature.friendly;
+            creature.rollHP = hp === undefined ? globalRollHP : false;
+            if (isRecord(monster)) {
+                if (monster.baseColor === null) creature.baseColor = undefined;
+                else if (typeof monster.baseColor === "string" && /^#[0-9a-f]{6}$/i.test(monster.baseColor)) {
+                    creature.baseColor = monster.baseColor.toUpperCase();
+                }
             }
-        }
+            return creature;
+        };
 
+        const existing = this.plugin.getCreatureFromBestiary(name);
+        const creature = applyOverrides(existing ? Creature.from(existing) : new Creature({ name }));
+        if (!existing) {
+            retryBestiaryLookup(creature, () => {
+                const indexed = this.plugin.getCreatureFromBestiary(name);
+                return indexed && applyOverrides(Creature.from(indexed));
+            });
+        }
         return { creature, number };
     }
 }

@@ -9,7 +9,8 @@
         RANDOM_HP,
         START_ENCOUNTER
     } from "src/utils";
-    import { Creature } from "src/utils/creature";
+    import type { Creature } from "src/utils/creature";
+    import { expandEncounterCreatures } from "../encounter-creatures";
     import CreatureComponent from "./Creature.svelte";
     import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
@@ -57,15 +58,7 @@
             .setIcon(START_ENCOUNTER)
             .setTooltip("Begin Encounter")
             .onClick(() => {
-                const creatures = [...creatureMap]
-                    .map(([creature, number]) => {
-                        if (isNaN(Number(number)) || number < 1)
-                            return [creature.toJSON()];
-                        return [...Array(number).keys()].map((v) =>
-                            Creature.new(creature).toJSON()
-                        );
-                    })
-                    .flat();
+                const creatures = expandEncounterCreatures(creatureMap).map(creature => creature.toJSON());
                 const playerList = players.map((p) =>
                     plugin.getPlayerByName(p).toJSON()
                 );
@@ -92,14 +85,7 @@
             await plugin.addTrackerView();
         }
         const view = plugin.view;
-        const creatures: Creature[] = [...creatureMap]
-            .map(([creature, number]) => {
-                if (isNaN(Number(number)) || number < 1) return [creature];
-                return [...Array(number).keys()].map((v) =>
-                    Creature.new(creature)
-                );
-            })
-            .flat();
+        const creatures = expandEncounterCreatures(creatureMap);
         tracker.add(plugin, rollHP, ...creatures);
     };
 
