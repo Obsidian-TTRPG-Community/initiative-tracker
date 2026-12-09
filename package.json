@@ -1,6 +1,6 @@
 {
     "name": "@javalent/initiative-tracker",
-    "version": "13.1.0",
+    "version": "13.1.1",
     "description": "TTRPG initiative tracking and encounter planning.",
     "types": "./dist/index.d.ts",
     "scripts": {

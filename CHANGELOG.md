@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [13.1.1](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.1.0...13.1.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* exclude allies from encounter note difficulty ([b62dc2a](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/b62dc2a7f689810e2e6309e0faa4563b45f32638))
+* explain missing party levels in encounter notes ([f6d159c](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/f6d159c7dd71925495c47bb931709d299b9486e2))
+* keep condition amounts independent per combatant ([6536969](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/6536969dddf06c17febf577dfadd3147bb917ca7))
+* keep creature edits and initiative modifiers in sync ([5fa813f](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/5fa813fa47b78987c3d9a2bd9c6f81b91e497fda))
+* log newly applied automatic conditions from damage ([3728fdb](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/3728fdbd73a7f40f33eff6b7d0f9e369aca77c71))
+* open desktop condition choices on first focus ([7de23d6](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/7de23d6760ad97f99b4cef9359ae2f91a0157c38))
+* persist manual initiative order after dragging ([4f72bca](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/4f72bca488418aa1c30b093117c039570ce1ab77))
+* preserve combatant aliases and numbering ([4742988](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/4742988d0b766876c926072d17a335ec3176b25d))
+* preserve creature HP when starting encounters ([cecbf6f](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/cecbf6f0a89fc20301f2baac951efc3b975dbbb0))
+* preserve indexed initiative modifiers in encounter notes ([0e85bf3](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/0e85bf36f726f752df89f90f84364521403c3666))
+* refresh the synced bestiary in open views ([82e3cc2](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/82e3cc2c98e861a18d7de9e118eb19ebfdadf830))
+* resolve newly indexed creatures when launching encounter notes ([b25f77c](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/b25f77cb1a9f388ccaf4be47344ffbd482cd29df))
+* reveal deferred tracker before starting an encounter ([375076f](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/375076f318a7c0bbffdc42a45b75224dfa592eb4))
+* roll all twenty faces for built-in initiative ([f5c2393](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/f5c2393ee0f352bb80be7edf4ee018970a25b33b))
+
 ## [13.1.0](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.0.21...13.1.0) (2026-12-08)
 
 This update brings the Community Edition work into the original Initiative Tracker. Existing original installations upgrade in place under the same plugin ID.
