@@ -19,6 +19,7 @@
     export let name: string = "Encounter";
     export let creatures: Map<Creature, number | string>;
     export let players: string[];
+    export let resolvePlayers: () => string[] = () => players;
     export let useSavedRoster = false;
 
     export let hide: string[] = [];
@@ -62,7 +63,7 @@
             .setTooltip("Begin Encounter")
             .onClick(() => {
                 const creatures = expandEncounterCreatures(creatureMap).map(creature => creature.toJSON());
-                const playerList = players.map((p) =>
+                const playerList = resolvePlayers().map((p) =>
                     plugin.getPlayerByName(p).toJSON()
                 );
 

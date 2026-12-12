@@ -19,6 +19,7 @@
     export let name: string = "Encounter";
     export let creatures: Map<Creature, number | string> = new Map();
     export let players: string[];
+    export let resolvePlayers: () => string[] = () => players;
     export let party: string = null;
     export let useSavedRoster = false;
 
@@ -63,15 +64,7 @@
     const open = () => {
         const creatures = expandEncounterCreatures(creatureMap);
         const transformedCreatures: CreatureState[] = [];
-        const combinedPlayers = [
-            ...(party ? plugin.getPlayerNamesForParty(party) : []),
-            ...players
-        ];
-
-        const playersForEncounter: Creature[] = [];
-        for (const name of new Set(combinedPlayers)) {
-            playersForEncounter.push(plugin.getPlayerByName(name));
-        }
+        const playersForEncounter = resolvePlayers().map(name => plugin.getPlayerByName(name));
 
         for (const creature of [...playersForEncounter, ...creatures]) {
             transformedCreatures.push(creature.toJSON());
@@ -97,8 +90,8 @@
             await plugin.addTrackerView();
         }
         const creatures = expandEncounterCreatures(creatureMap);
-        for (const player of players) {
-            if (!$tracker.find((creature) => creature.name === player)) {
+        for (const player of resolvePlayers()) {
+            if (!$tracker.find((creature) => creature.player && creature.name === player)) {
                 creatures.push(plugin.getPlayerByName(player));
             }
         }

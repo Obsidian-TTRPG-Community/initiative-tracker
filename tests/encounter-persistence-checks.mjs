@@ -78,6 +78,29 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     assert.deepEqual(explicit,[[],true,['Aria','Guest'],null,2]);
     check('saved players retain colour and identity across registries, and encounter blocks preserve explicit empty rosters and cleared colours');
 
+    const selection = await page.evaluate(async () => {
+        const {parser, plugin} = fixture;
+        const old = {parties:plugin.data.parties, party:plugin.defaultParty, players:plugin.players};
+        try {
+            plugin.players = new Map(["Ada","Bram"].map(name => [name,{name}]));
+            plugin.data.parties = [];
+            plugin.defaultParty = undefined;
+            const note = await parser.parse({});
+            const none = parser.parsePlayers({players:false});
+            plugin.data.parties = [{name:"Road",players:["Bram"]}];
+            const unselected = note.resolvePlayers();
+            plugin.defaultParty = plugin.data.parties[0];
+            return [note.players,none,unselected,note.resolvePlayers(),parser.parsePlayers({players:true}),
+                parser.parsePlayers({players:[]}),parser.parsePlayers({party:"missing"})];
+        } finally {
+            plugin.data.parties = old.parties;
+            plugin.defaultParty = old.party;
+            plugin.players = old.players;
+        }
+    });
+    assert.deepEqual(selection,[["Ada","Bram"],[],[],["Bram"],["Ada","Bram"],[],[]]);
+    check("implicit rosters follow party changes without overriding explicit or unselected parties");
+
     const group = await page.evaluate(() => {
         const {Creature, get, groupEncounterCreatures, encounter, tracker, plugin} = fixture;
         const ogres = ['#FF0000','#0000FF',undefined].map((baseColor,i) => {
