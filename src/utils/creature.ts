@@ -84,6 +84,7 @@ export class Creature {
     marker: string;
     baseColor?: string;
     initiative: number;
+    revealAc: boolean = false;
     manualOrder: number;
     static: boolean = false;
     source: string | string[];
