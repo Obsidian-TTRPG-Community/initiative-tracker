@@ -94,6 +94,7 @@ function equivalentModifiers(
 export interface ParsedParams {
     name: string;
     players: string[];
+    resolvePlayers: () => string[];
     party: string;
     hide: string[];
     creatures: Map<Creature, string | number>;
@@ -126,6 +127,7 @@ export class EncounterParser {
         return {
             name,
             players,
+            resolvePlayers: () => this.parsePlayers(params),
             party,
             hide,
             creatures,
@@ -175,19 +177,9 @@ export class EncounterParser {
                 .map((name) => registered.get(name.trim().toLowerCase()) ?? name.trim()));
         }
         if (!playersToReturn.length && players === undefined && !params.party) {
-            let partyName = this.plugin.defaultParty?.name;
-
-            if (
-                partyName &&
-                this.plugin.data.parties.find(
-                    (p) => p.name.toLowerCase() == partyName.toLowerCase()
-                )
-            ) {
-                const party = this.plugin.data.parties.find(
-                    (p) => p.name.toLowerCase() == partyName.toLowerCase()
-                );
-                playersToReturn.push(...party.players);
-            }
+            const party = this.plugin.defaultParty;
+            if (party) playersToReturn.push(...party.players);
+            else if (!this.plugin.data.parties.length) playersToReturn.push(...this.plugin.players.keys());
         }
 
         return Array.from(new Set(playersToReturn));
@@ -402,6 +394,7 @@ class EncounterComponent {
                 name: this.params.name,
                 party: this.params.party,
                 players: this.params.players,
+                resolvePlayers: this.params.resolvePlayers,
                 playerLevels: this.params.playerLevels,
                 creatures: this.params.creatures,
                 hide: this.params.hide,
