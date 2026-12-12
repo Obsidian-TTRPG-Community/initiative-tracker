@@ -143,9 +143,13 @@ export async function runBuilderChecks(page, url, out, check) {
         const retained=read();
         filters.reset();
         const restored=read();
+        filters.appendGroup([{...option('legacy','trait_01'),fields:['trait_01','trait_02']}]);
+        get(filters.filters).get('legacy').set(['metal']);
+        const legacy=read()[0];
+        filters.reset();
         table.setHeadersFromState([{field:'pf2.level',text:'Level',type:1}]);
         table.sort(get(table)[0]);
-        return {initial,limited,matching,retained,restored,manual:map.get('manual').options,
+        return {initial,limited,matching,retained,restored,legacy,manual:map.get('manual').options,
             sorted:get(table.creatures).map(row=>row.name),untouched:!rows.some(row=>'pf2.type' in row)};
     });
     assert.deepEqual(facets.initial[1],['elf 2','elf 10','metal','sylvan','trap']);
@@ -153,6 +157,8 @@ export async function runBuilderChecks(page, url, out, check) {
     assert.deepEqual(facets.matching[0],['Scout']);
     assert.deepEqual(facets.retained,[[],['elf 2','metal','trap']]);
     assert.deepEqual(facets.restored,facets.initial);
+    assert.deepEqual(facets.legacy,['Elf','Missing']);
+    check('legacy filters keep first-field priority and allow unrelated statblock layouts');
     assert.deepEqual(facets.manual,['z','a']);
     assert.deepEqual(facets.sorted.filter(n=>n!=='Missing'),['Elf','Scout','Tower']);
     assert.ok(facets.untouched);
