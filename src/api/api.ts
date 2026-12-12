@@ -71,6 +71,13 @@ export class API {
             ...state,
             creatures: state.creatures.map((creature) => ({ ...Creature.from(creature).toJSON(), ...creature }))
         } : state;
+        // A deferred pane has not yet hydrated the tracker store. Keep the API
+        // synchronous and carry over the same PCs a mounted tracker would use.
+        if (encounter && !this.plugin.view && !this.#tracker.getOrderedCreatures().length) {
+            const players = this.plugin.data.state?.creatures?.filter(row => row.player)
+                ?? this.plugin.getPlayersForParty(this.plugin.data.defaultParty).map(player => player.toJSON());
+            encounter.creatures.push(...players);
+        }
         this.#tracker.new(this.plugin, encounter);
     }
 }
