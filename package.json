@@ -1,6 +1,6 @@
 {
     "name": "@javalent/initiative-tracker",
-    "version": "13.1.1",
+    "version": "13.2.0",
     "description": "TTRPG initiative tracking and encounter planning.",
     "types": "./dist/index.d.ts",
     "scripts": {
@@ -13,11 +13,16 @@
     "author": "Jeremy Valentine",
     "license": "GPL-3.0-only",
     "overrides": {
-        "svelte-multiselect": { "svelte": "$svelte" },
-        "obsidian": { "moment": "2.31.0" }
+        "svelte-multiselect": {
+            "svelte": "$svelte"
+        },
+        "obsidian": {
+            "moment": "2.31.0"
+        }
     },
     "devDependencies": {
         "@codemirror/language": "^6.11.3",
+        "@codemirror/view": "6.38.6",
         "@javalent/fantasy-statblocks": "^4.4.0",
         "@tsconfig/svelte": "^5.0.2",
         "@types/node": "^20.6.3",

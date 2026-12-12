@@ -39,13 +39,18 @@ class InlineEncounter extends MarkdownRenderChild {
     }
 }
 
+// Keep the detached widget in its editor or pop-out document.
+function encounterTarget(doc: Document) {
+    const target = createSpan({ cls: "initiative-tracker-encounter-line" });
+    return target.ownerDocument === doc ? target : doc.adoptNode(target);
+}
+
 class EncounterWidget extends WidgetType {
     constructor(private source: string, private plugin: InitiativeTracker) { super(); }
     private static children = new WeakMap<HTMLElement, InlineEncounter>();
     eq(other: EncounterWidget) { return this.source === other.source; }
     toDOM(view: EditorView) {
-        const target = view.dom.ownerDocument.createElement("span");
-        target.className = "initiative-tracker-encounter-line";
+        const target = encounterTarget(view.dom.ownerDocument);
         const child = new InlineEncounter(target, this.source, this.plugin);
         EncounterWidget.children.set(target, child);
         child.load();
@@ -66,8 +71,7 @@ export function registerInlineEncounters(plugin: InitiativeTracker) {
             for (const code of Array.from(el.querySelectorAll("code"))) {
                 const source = code.textContent ?? "";
                 if (code.closest("pre") || !/^encounter:\s/.test(source)) continue;
-                const target = code.ownerDocument.createElement("span");
-                target.className = "initiative-tracker-encounter-line";
+                const target = encounterTarget(code.ownerDocument);
                 code.replaceWith(target);
                 ctx.addChild(new InlineEncounter(target, source, plugin));
             }

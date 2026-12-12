@@ -147,7 +147,7 @@ export default class Logger {
     private enqueue(generation: number, message: string[]) {
         const opening = this.restoring;
         const operation = this.pending.then(async () => {
-            if (opening) await opening;
+            if (opening !== undefined) await opening;
             if (generation !== this.generation || !this.file) return;
             let file = this.file;
             const exists = await this.adapter.exists(this.logFile);
@@ -164,8 +164,12 @@ export default class Logger {
         return operation;
     }
 
+    private get canLog() {
+        return this.enabled && (this.file !== undefined || this.restoring !== undefined);
+    }
+
     log(...message: string[]) {
-        if (!this.enabled || (!this.file && !this.restoring)) return;
+        if (!this.canLog) return;
         this.enqueue(this.generation, message).catch((error: unknown) => {
             console.error("Initiative Tracker could not write to the combat log.", error);
             new Notice("Could not write to the combat log.");
@@ -180,7 +184,7 @@ export default class Logger {
         )}`;
     }
     logRoster(roster: Creature[]) {
-        if (!this.enabled || (!this.file && !this.restoring) || !roster.length) return;
+        if (!this.canLog || !roster.length) return;
         this.log(roster.map(c => {
             const conditions = [...c.status].map(formatCondition).join(", ") || "no conditions";
             const temp = c.temp ? ` (+${c.temp} temporary)` : "";
