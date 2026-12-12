@@ -3,13 +3,14 @@ import path from 'node:path';
 export async function runNextBuildChecks(page, url, out, check) {
     await page.goto(url);
     await page.setViewportSize({width:1200,height:900});
-    const detail = await page.evaluate(() => {
+    const detail = await page.evaluate(async () => {
         const {tracker,Creature,plugin}=fixture;
         const lines=[];
         tracker.setLogger({enabled:true,log:(...parts)=>lines.push(parts.join(' ')),
             join:names=>names.join(', '), logRoster:rows=>lines.push(rows.map(c=>c.getName())),
             logUpdate:messages=>lines.push(messages[0].depletedHP),getLogFile:()=>null});
-        plugin.data.clamp=true;
+        const original=plugin.data;
+        plugin.data={...original,clamp:true,roundSummaries:false};
         tracker.setData(plugin.data);
         const ally=new Creature({name:'Scout',hp:4},0);
         ally.initiative=0;
@@ -22,6 +23,8 @@ export async function runNextBuildChecks(page, url, out, check) {
         tracker.applyQuickHealth(5);
         tracker.openQuickHealth(ally,document.body);
         tracker.applyQuickHealth(1);
+        plugin.data=original;
+        await plugin.saveSettings();
         return {quiet,lines};
     });
     assert.equal(detail.quiet,0);
