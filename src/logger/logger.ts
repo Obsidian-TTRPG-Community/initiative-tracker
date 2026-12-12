@@ -18,9 +18,11 @@ export default class Logger {
     private file: TFile;
     private generation = 0;
     private pending = Promise.resolve();
+    private restoring?: Promise<void>;
 
     reset() {
         this.generation++;
+        this.restoring = undefined;
         this.logging = false;
         this.logFile = undefined;
         this.file = undefined;
@@ -67,7 +69,15 @@ export default class Logger {
         if (!this.enabled) return;
 
         if (typeof param == "string") {
-            await this.setLogFile(param);
+            // A cold Add can log synchronously while the linked file opens.
+            // Queue only the write, leaving the roster update synchronous.
+            const opening = this.setLogFile(param);
+            this.restoring = opening;
+            try {
+                await opening;
+            } finally {
+                if (this.restoring === opening) this.restoring = undefined;
+            }
         } else {
             const generation = this.generation + 1;
             await this.setLogFile(
@@ -135,7 +145,9 @@ export default class Logger {
         }
     }
     private enqueue(generation: number, message: string[]) {
+        const opening = this.restoring;
         const operation = this.pending.then(async () => {
+            if (opening) await opening;
             if (generation !== this.generation || !this.file) return;
             let file = this.file;
             const exists = await this.adapter.exists(this.logFile);
@@ -153,7 +165,7 @@ export default class Logger {
     }
 
     log(...message: string[]) {
-        if (!this.enabled || !this.file) return;
+        if (!this.enabled || (!this.file && !this.restoring)) return;
         this.enqueue(this.generation, message).catch((error: unknown) => {
             console.error("Initiative Tracker could not write to the combat log.", error);
             new Notice("Could not write to the combat log.");
@@ -168,7 +180,7 @@ export default class Logger {
         )}`;
     }
     logRoster(roster: Creature[]) {
-        if (!this.enabled || !this.file || !roster.length) return;
+        if (!this.enabled || (!this.file && !this.restoring) || !roster.length) return;
         this.log(roster.map(c => {
             const conditions = [...c.status].map(formatCondition).join(", ") || "no conditions";
             const temp = c.temp ? ` (+${c.temp} temporary)` : "";
