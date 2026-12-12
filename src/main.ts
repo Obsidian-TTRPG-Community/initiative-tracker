@@ -855,7 +855,7 @@ export default class InitiativeTracker extends Plugin {
         }
         tracker.setData(this.data, this.app.workspace);
         if (state !== data.state && data.state?.creatures && this.view) {
-            this.restoreBattle(data.state);
+            this.restoreBattle(data.state, false);
         }
     }
 
@@ -907,7 +907,12 @@ export default class InitiativeTracker extends Plugin {
         }
     }
 
-    restoreBattle(state: InitiativeViewState) {
+    restoreBattle(state: InitiativeViewState, persist = true) {
+        // Existing callers rely on an explicit restore surviving a restart.
+        if (persist) {
+            void this.switchBattle(state, true);
+            return;
+        }
         try {
             // A background restore keeps the saved HP even if rolling is enabled.
             tracker.new(this, { ...state, rollHP: false }, { useSavedRoster: true, persist: false });
