@@ -13,6 +13,7 @@ export interface EncounterParameters {
     party?: string;
     hide?: string | string[];
     creatures?: unknown[] | string;
+    static?: boolean;
     xp?: number;
     rollHP?: boolean;
 }
@@ -33,6 +34,7 @@ function isEncounterParameters(value: unknown): value is EncounterParameters {
         (value.hide == null || typeof value.hide === "string" || isTextList(value.hide)) &&
         (value.creatures == null || typeof value.creatures === "string" || Array.isArray(value.creatures)) &&
         (value.xp == null || Number.isFinite(value.xp)) &&
+        (value.static == null || typeof value.static === "boolean") &&
         (value.rollHP == null || typeof value.rollHP === "boolean");
 }
 
@@ -51,6 +53,7 @@ interface CreatureStats {
     hidden: boolean;
     friendly?: boolean;
     static?: boolean;
+    initiative?: number;
     rollHP?: boolean;
     baseColor?: string;
 }
@@ -68,7 +71,8 @@ export const equivalent = (
         creature.hidden == existing.hidden &&
         creature.friendly == existing.friendly &&
         creature.baseColor == existing.baseColor &&
-        creature.static == existing.static
+        creature.static == existing.static &&
+        (!creature.static || creature.initiative === existing.initiative)
     );
 };
 
@@ -111,7 +115,7 @@ export class EncounterParser {
         const rawMonsters = params.creatures ?? [];
 
         const rollHP = params.rollHP ?? this.plugin.data.rollHP;
-        const creatures = this.parseRawCreatures(rawMonsters, rollHP);
+        const creatures = this.parseRawCreatures(rawMonsters, rollHP, params.static);
 
         const xp = params.xp ?? null;
         const playerLevels = players
@@ -188,12 +192,17 @@ export class EncounterParser {
 
         return Array.from(new Set(playersToReturn));
     }
-    parseRawCreatures(rawMonsters: EncounterParameters["creatures"], rollHP: boolean) {
+    parseRawCreatures(rawMonsters: EncounterParameters["creatures"], rollHP: boolean, fixed = false) {
         const creatureMap: Map<Creature, number | string> = new Map();
         if (rawMonsters && Array.isArray(rawMonsters)) {
             for (const raw of rawMonsters) {
-                const { creature, number = 1 } = this.parseRawCreature(raw, rollHP);
+                const { creature, number = 1 } = this.parseRawCreature(raw, rollHP, fixed);
                 if (!creature) continue;
+                // Separately declared fixed rows can resolve to different values after indexing.
+                if (creature.static) {
+                    creatureMap.set(creature, number);
+                    continue;
+                }
 
                 const stats = {
                     name: creature.name,
@@ -226,7 +235,7 @@ export class EncounterParser {
         }
         return creatureMap;
     }
-    parseRawCreature(raw: unknown, globalRollHP: boolean) {
+    parseRawCreature(raw: unknown, globalRollHP: boolean, fixed = false) {
         if (!raw) return {};
         let monster: unknown;
         let number: string | number = 1;
@@ -341,11 +350,16 @@ export class EncounterParser {
         }
 
         if (!name || typeof name != "string") return {};
+        const initiative = isRecord(monster) ? numeric(monster.initiative) : undefined;
         const applyOverrides = (creature: Creature) => {
             creature.display = display;
             if (hp !== undefined) creature.hp = creature.max = creature.current_max = hp;
             creature.ac = ac ?? creature.ac;
             creature.modifier = mod ?? creature.modifier;
+            if (initiative !== undefined || fixed) {
+                creature.static = true;
+                creature.initiative = initiative ?? 10 + [creature.modifier].flat().reduce((sum, part) => sum + part, 0);
+            }
             creature.xp = xp ?? creature.xp;
             creature.hidden = hidden ?? creature.hidden;
             creature.friendly = friendly ?? creature.friendly;

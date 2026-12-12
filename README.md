@@ -40,6 +40,21 @@ For a fight that comes up during play, use **Open tracker** from the command pal
 
 In the plugin settings, **Encounter difficulty system** offers D&D 5e, D&D 5.5e (2024), Lazy GM, CR2.0 Simple, Flee, Mortals! and Pathfinder 2e. Each uses its own budgets. For mixed-level PF2e parties, the calculator rounds the average party level and supports creatures within four levels of it. The Flee, Mortals! Extreme budget is an estimate.
 
+### Fixed initiative
+
+Set **Initiative Formula** to `%mod%` to use the modifier itself as the total, including zero and negative values. This works without Dice Roller. For a modifier with several parts, the tracker adds them together.
+
+For a single encounter or encounter-table entry, use `static: true` to give listed creatures 10 plus their modifier. Party members still follow their usual settings. To give just one creature an exact turn, use an `initiative` value in its counted entry. This works with or without `static: true` and takes precedence over the calculation.
+
+```encounter
+static: true
+creatures:
+  - Guard, 12, 14, 2
+  - 1: {creature: Bell, initiative: 0}
+```
+
+The guard acts at 12 and the bell at 0. Rerolling leaves both in place.
+
 ## Integrations and help
 
 [Fantasy Statblocks](https://github.com/Obsidian-TTRPG-Community/fantasy-statblocks) supplies bestiary entries so you can add creatures by name. [Dice Roller](https://github.com/Obsidian-TTRPG-Community/dice-roller) adds dice formula support. Both are optional.
