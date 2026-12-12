@@ -226,16 +226,30 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
             });
         new Setting(additionalContainer)
             .setName("Display Player HP in Player View")
-            .setDesc(
-                "If turned off, player health will display as 'Healthy', 'Hurt', etc."
-            )
-            .addToggle((t) => {
-                t.setValue(this.plugin.data.diplayPlayerHPValues).onChange(
-                    (v) => {
-                        this.plugin.data.diplayPlayerHPValues = v;
-                        this.plugin.saveSettingsWithNotice();
-                    }
-                );
+            .setDesc("Choose when players see exact HP for party members. Otherwise they see a health description.")
+            .addDropdown(d => {
+                const data = this.plugin.data;
+                d.addOptions({ always: "Always", never: "Never", outsideCombat: "Outside combat",
+                    whenFull: "When full", outsideCombatOrFull: "When full or outside combat" });
+                d.setValue(data.diplayPlayerHPValues ? "always" : data.playerHPException ?? "never");
+                d.onChange(value => {
+                    // Keep the original boolean safe for clients without conditional visibility.
+                    data.diplayPlayerHPValues = value === "always";
+                    data.playerHPException = value === "whenFull" || value === "outsideCombat" ||
+                        value === "outsideCombatOrFull" ? value : "never";
+                    this.plugin.saveSettingsWithNotice();
+                });
+            });
+        new Setting(additionalContainer)
+            .setName("Reveal enemy AC in Player View")
+            .setDesc("Reveal AC after a visible enemy loses HP. Use its actions menu to reveal or hide AC manually. Reset HP / Status clears reveals.")
+            .addDropdown(d => {
+                d.addOptions({ off: "Off", individual: "Damaged enemy", sameName: "Visible enemies of the same name" });
+                d.setValue(this.plugin.data.playerViewAC ?? "off");
+                d.onChange(value => {
+                    this.plugin.data.playerViewAC = value === "individual" || value === "sameName" ? value : "off";
+                    this.plugin.saveSettingsWithNotice();
+                });
             });
         new Setting(additionalContainer)
             .setName("Roll HP for Creatures")

@@ -2,6 +2,7 @@ import { Menu, type MenuPositionDef } from "obsidian";
 import { DISABLE, ENABLE, HIDDEN, HP, REMOVE } from "src/utils";
 import type { Creature } from "src/utils/creature";
 import { tracker } from "src/tracker/stores/tracker";
+import { get } from "svelte/store";
 
 export function showCreatureMenu(
     creature: Creature,
@@ -22,6 +23,14 @@ export function showCreatureMenu(
         item.setIcon("tag").setTitle("Add condition…")
             .onClick(() => tracker.openEffect(creature, true));
     });
+    const mode = get(tracker.data).playerViewAC;
+    if ((mode === "individual" || mode === "sameName") &&
+        !creature.player && !creature.friendly && creature.enabled && !creature.hidden) {
+        menu.addItem(item => item.setIcon("shield")
+            .setTitle((creature.revealedAC ? "Hide AC" : "Reveal AC") +
+                (mode === "sameName" ? " for matching enemies" : " in Player View"))
+            .onClick(() => tracker.setACVisibility(creature, !creature.revealedAC)));
+    }
     if (creature.current_ac != creature.ac) {
         menu.addItem((item) => {
             item.setIcon(HP)

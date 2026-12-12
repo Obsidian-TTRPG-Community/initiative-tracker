@@ -162,6 +162,18 @@ function createTracker() {
         );
     };
 
+    function shareAC(rows: Creature[], target: Creature, visible: boolean) {
+        const mode = _settings.playerViewAC;
+        if (mode !== "individual" && mode !== "sameName") return;
+        if (target.player || target.friendly || target.hidden || !target.enabled) return;
+        for (const row of rows) {
+            if (row.player || row.friendly || row.hidden || !row.enabled) continue;
+            if (row === target || (mode === "sameName" && row.name === target.name)) {
+                row.revealedAC = visible;
+            }
+        }
+    }
+
     const performCreatureUpdate = (
         creatures: Creature[],
         ...updates: CreatureUpdates[]
@@ -217,6 +229,7 @@ function createTracker() {
                 }
                 const previousHP = creature.hp;
                 creature.hp += change.hp;
+                if (creature.hp < previousHP) shareAC(creatures, creature, true);
                 creature.syncUnconscious(previousHP, _settings.autoStatus, _settings.autoRemoveUnconscious,
                     _settings.statuses.find(s => s.id === _settings.unconsciousId));
             }
@@ -465,6 +478,11 @@ function createTracker() {
         },
         dragEnabled,
         updateCreatures,
+        setACVisibility: (target: Creature, visible: boolean) =>
+            updateAndSave(rows => {
+                shareAC(rows, target, visible);
+                return rows;
+            }),
         updateCreatureByName: (name: string, change: CreatureUpdate) =>
             updateAndSave((creatures) => {
                 const creature = creatures.find((c) => c.name == name);
@@ -952,6 +970,7 @@ function createTracker() {
                 for (let creature of creatures) {
                     creature.current_ac = creature.ac;
                     creature.hp = creature.current_max = creature.max;
+                    creature.revealedAC = false;
                     creature.enabled = true;
                     creature.status.clear();
                     creature.autoUnconsciousName = undefined;

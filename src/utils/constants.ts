@@ -76,6 +76,8 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     resolveTies: RESOLVE_TIES.playerFirst,
     useLegacy: false,
     diplayPlayerHPValues: true,
+    playerHPException: "never",
+    playerViewAC: "off",
     rollHP: false,
     descending: true,
     dragEnabled: false,
