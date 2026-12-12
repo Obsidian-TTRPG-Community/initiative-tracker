@@ -211,12 +211,15 @@ function deriveOptions(filter: Filter, creatures: SRDMonster[]) {
 }
 
 function matches(creature: SRDMonster, filter: FilterStore) {
-    if (!filter.filter.fields.length) return true;
-    return filter.filter.fields.some(field => {
-        const value = bestiaryValue(creature, field);
-        if (filter.type === FilterType.Options) return filter.compare(value);
-        return (typeof value === "string" || typeof value === "number") && filter.compare(value);
-    });
+    // Existing multi-field filters use the first available field, skipping
+    // unrelated layouts. A virtual PF2e column applies to every row.
+    const field = filter.filter.fields.find(key =>
+        key in creature || key === "pf2.type" || key === "pf2.level" || key === "pf2.traits"
+    );
+    if (field === undefined) return true;
+    const value = bestiaryValue(creature, field);
+    if (filter.type === FilterType.Options && Array.isArray(value)) return filter.compare(value);
+    return (typeof value === "string" || typeof value === "number") && filter.compare(value);
 }
 
 export function createFilterStore(
