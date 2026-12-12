@@ -285,6 +285,14 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
                 })
             );
 
+        new Setting(additionalContainer)
+            .setName("Include round summaries")
+            .setDesc("With battle logging enabled, record HP, conditions and initiative each round, plus initiative for reinforcements. Includes hidden combatants.")
+            .addToggle(t => t.setValue(this.plugin.data.roundSummaries ?? false).onChange(enabled => {
+                this.plugin.data.roundSummaries = enabled;
+                this.plugin.saveSettingsWithNotice();
+            }));
+
         const exists = await this.plugin.app.vault.adapter.exists(
             this.plugin.data.logFolder
         );

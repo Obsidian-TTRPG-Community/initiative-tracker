@@ -41,6 +41,7 @@ export interface InitiativeTrackerData {
     autoRemoveUnconscious: boolean;
     warnedAboutImports: boolean;
     logging: boolean;
+    roundSummaries: boolean;
     logFolder: string;
     resolveTies: string;
     useLegacy: boolean;

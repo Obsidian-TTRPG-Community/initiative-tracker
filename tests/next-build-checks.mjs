@@ -3,6 +3,31 @@ import path from 'node:path';
 export async function runNextBuildChecks(page, url, out, check) {
     await page.goto(url);
     await page.setViewportSize({width:1200,height:900});
+    const detail = await page.evaluate(() => {
+        const {tracker,Creature,plugin}=fixture;
+        const lines=[];
+        tracker.setLogger({enabled:true,log:(...parts)=>lines.push(parts.join(' ')),
+            join:names=>names.join(', '), logRoster:rows=>lines.push(rows.map(c=>c.getName())),
+            logUpdate:messages=>lines.push(messages[0].depletedHP),getLogFile:()=>null});
+        plugin.data.clamp=true;
+        tracker.setData(plugin.data);
+        const ally=new Creature({name:'Scout',hp:4},0);
+        ally.initiative=0;
+        tracker.addPrepared(plugin,false,ally);
+        const quiet=lines.length;
+        plugin.data.roundSummaries=true;
+        tracker.setData(plugin.data);
+        tracker.addPrepared(plugin,false,new Creature({name:'Mage',hp:5},7));
+        tracker.openQuickHealth(ally,document.body);
+        tracker.applyQuickHealth(5);
+        tracker.openQuickHealth(ally,document.body);
+        tracker.applyQuickHealth(1);
+        return {quiet,lines};
+    });
+    assert.equal(detail.quiet,0);
+    assert.deepEqual(detail.lines,['Mage (initiative 7) added to the combat.',0,undefined]);
+    check('detailed logs opt into reinforcement initiative and report a fall to zero only once');
+    await page.goto(url);
     const groups = await page.evaluate(() => {
         const {Creature, tracker, plugin, sharesInitiative} = fixture;
         const copies = ['#FF0000','#0000FF','#00FF00','#FFFF00'].map(baseColor => new Creature({name:'Guard',hp:30,ac:14,modifier:2,baseColor}));
