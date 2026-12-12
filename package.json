@@ -13,6 +13,7 @@
     "author": "Jeremy Valentine",
     "license": "GPL-3.0-only",
     "devDependencies": {
+        "@codemirror/language": "^6.11.3",
         "@javalent/fantasy-statblocks": "^4.4.0",
         "@tsconfig/svelte": "^5.0.2",
         "@types/node": "^20.6.3",

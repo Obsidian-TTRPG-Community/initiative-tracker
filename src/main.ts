@@ -2,11 +2,9 @@ import {
     type FrontMatterCache,
     Notice,
     type Component,
-    parseYaml,
     Plugin,
     TFile,
-    WorkspaceLeaf,
-    setIcon
+    WorkspaceLeaf
 } from "obsidian";
 
 import {
@@ -27,8 +25,8 @@ import { validateEncounterState, type InitiativeViewState } from "./tracker/view
 import type { HomebrewCreature } from "./types/creatures";
 import type { SRDMonster } from "./types/creatures";
 import InitiativeTrackerSettings from "./settings/settings";
-import { EncounterBlock, EncounterParser } from "./encounter";
-import EncounterLine from "./encounter/ui/EncounterLine.svelte";
+import { EncounterBlock } from "./encounter";
+import { registerInlineEncounters } from "./encounter/inline";
 import { Creature, getId, playerIdentity } from "./utils/creature";
 import TrackerView, { CreatureView } from "./tracker/view";
 import BuilderView from "./builder/view";
@@ -378,91 +376,7 @@ export default class InitiativeTracker extends Plugin {
             }
         );
 
-        this.registerMarkdownPostProcessor(async (el, ctx) => {
-            if (!el || !el.firstElementChild) return;
-
-            const codeEls = el.querySelectorAll<HTMLElement>("code");
-            if (!codeEls || !codeEls.length) return;
-
-            const codes = Array.from(codeEls).filter((code) =>
-                /^encounter:\s/.test(code.innerText)
-            );
-            if (!codes.length) return;
-
-            for (const code of codes) {
-                const target = createSpan("initiative-tracker-encounter-line");
-
-                code.replaceWith(target);
-
-                const buildEncounter = async () => {
-                    const definitions = code.innerText.replace(
-                        `encounter:`,
-                        ""
-                    );
-
-                    const creatures: unknown = parseYaml("[" + definitions.trim() + "]");
-                    const parser = new EncounterParser(this);
-                    const parsed = await parser.parse({ creatures });
-
-                    if (
-                        !parsed ||
-                        !parsed.creatures ||
-                        !parsed.creatures.size
-                    ) {
-                        target.setText("No creatures found.");
-                        return;
-                    }
-                    new EncounterLine({
-                        target,
-                        props: {
-                            ...parsed,
-                            plugin: this
-                        }
-                    });
-                };
-                const render = () => {
-                    buildEncounter().catch((error: unknown) => {
-                        console.error("Could not read the inline encounter.", error);
-                        target.setText("Could not read this encounter. Check the creature list.");
-                    });
-                };
-                if (
-                    this.canUseStatBlocks &&
-                    !window["FantasyStatblocks"].isResolved()
-                ) {
-                    const loading = target.createSpan(
-                        "waiting-for-bestiary inline"
-                    );
-                    const delay = Math.floor(200 * Math.random());
-
-                    setIcon(
-                        loading.createDiv({
-                            cls: "icon",
-                            attr: {
-                                style: `animation-delay: ${delay}ms`
-                            }
-                        }),
-                        "loader-2"
-                    );
-                    loading.createEl("em", {
-                        text: "Loading Bestiary..."
-                    });
-                    const unload = window["FantasyStatblocks"].onResolved(
-                        () => {
-                            el.removeClasses([
-                                "waiting-for-bestiary",
-                                "inline"
-                            ]);
-                            loading.detach();
-                            render();
-                            unload();
-                        }
-                    );
-                } else {
-                    render();
-                }
-            }
-        });
+        registerInlineEncounters(this);
 
         this.playerCreatures = new Map(
             this.data.players.map((p) => [p.name, Creature.from(p)])
