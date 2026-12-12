@@ -90,7 +90,7 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
 
     private trackerControls(): Array<TrackerControl> {
         const toggle = (
-            key: "beginnerTips" | "displayDifficulty" | "showBaseColorColumn" | "condense" | "preferStatblockLink",
+            key: "beginnerTips" | "displayDifficulty" | "showBaseColorColumn" | "condense" | "preferStatblockLink" | "showLeafOnStartup",
             name: string,
             desc: string,
             fallback = false
@@ -107,6 +107,8 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
             }
         });
         return [
+            toggle("showLeafOnStartup", "Open tracker on startup",
+                "Add a tracker tab to the sidebar when the vault opens. Turn this off and close the tab to keep it closed. Obsidian still restores tabs you leave open.", true),
             toggle("beginnerTips", "Display Beginner Tips",
                 "Display instructions in the initiative tracker, helping you get used to the workflow."),
             toggle("displayDifficulty", "Display Encounter Difficulty",

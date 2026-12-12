@@ -57,6 +57,7 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     autoRemoveUnconscious: false,
     beginnerTips: true,
     displayDifficulty: true,
+    showLeafOnStartup: true,
     encounters: {},
     previousBattle: null,
     warnedAboutImports: false,
