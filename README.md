@@ -6,6 +6,8 @@ Run tabletop combat from your Obsidian session notes. Prepare an encounter, ente
 
 [Obsidian directory](https://community.obsidian.md/plugins/initiative-tracker) · [Switching from Community Edition](#switching-from-community-edition) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues)
 
+**[Read the Initiative Tracker guide](GUIDE.md)** · [Write encounters](GUIDE.md#write-an-encounter) · [Run combat](GUIDE.md#run-combat) · [Troubleshoot](GUIDE.md#troubleshoot)
+
 ## Install or update
 
 - **New to the tracker?** In **Settings → Community plugins → Browse**, search for **Initiative Tracker**, then choose **Install** and **Enable**. Version 13.1.0 requires Obsidian 1.7.4 or newer.
@@ -59,7 +61,7 @@ The guard acts at 12 and the bell at 0. Rerolling leaves both in place.
 
 [Fantasy Statblocks](https://github.com/Obsidian-TTRPG-Community/fantasy-statblocks) supplies bestiary entries so you can add creatures by name. [Dice Roller](https://github.com/Obsidian-TTRPG-Community/dice-roller) adds dice formula support. Both are optional.
 
-For more ways to write encounters in notes, see [Javalent’s creature and encounter reference](https://github.com/javalent/Javalents-Plugins/blob/main/Initiative%20Tracker/Creatures%20and%20Encounters.md). Older guides may show earlier controls. If you used a scripted bestiary column, 13.1.0 keeps the script text for reference and sorts by the linked property. You can select text or numeric sorting in the column editor.
+Use the [guide for this version](GUIDE.md) for current controls. The manual ZIP includes a copy for offline use. [Javalent’s original creature and encounter reference](https://github.com/javalent/Javalents-Plugins/blob/main/Initiative%20Tracker/Creatures%20and%20Encounters.md) covers earlier versions. If you used a scripted bestiary column, 13.1.0 keeps the script text for reference and sorts by the linked property. You can select text or numeric sorting in the column editor.
 
 For bugs and feature requests, use the [Initiative Tracker issue list](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues). For a bug, include the tracker and Obsidian versions, your device, and the steps that reproduce it. A small example encounter is usually enough.
 
