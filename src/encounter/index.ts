@@ -345,7 +345,10 @@ export class EncounterParser {
         const initiative = isRecord(monster) ? numeric(monster.initiative) : undefined;
         const applyOverrides = (creature: Creature) => {
             creature.display = display;
-            if (hp !== undefined) creature.hp = creature.max = creature.current_max = hp;
+            if (hp !== undefined) {
+                creature.hp = creature.max = creature.current_max = hp;
+                creature.creature = { ...creature.creature, hp };
+            }
             creature.ac = ac ?? creature.ac;
             creature.modifier = mod ?? creature.modifier;
             if (initiative !== undefined || fixed) {
