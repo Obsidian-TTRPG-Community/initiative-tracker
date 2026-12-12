@@ -348,6 +348,29 @@ export async function runEncounterPersistenceChecks(page, url, check) {
         snapshot: [["recorded", 7], ["old-first", 1], ["old-second", 2], ["incoming", 8]] });
     check("old snapshots preserve supplied numbers, generate missing suffixes, and log the resolved combatant label");
 
+    const cold = await page.evaluate(async () => {
+        const { Creature, plugin, tracker } = fixture;
+        const player = new Creature({name:"Keeper",player:true,hp:25,id:"keeper"},17);
+        player.hp=7;
+        player.active=true;
+        const saved={state:true,round:4,creatures:[player.toJSON()]};
+        const source={...plugin,prepareTrackerAdd:()=>{
+            tracker.new(plugin,saved,{useSavedRoster:true,persist:false});
+            return true;
+        }};
+        await tracker.add(source,false,new Creature({player:true,name:"keeper",hp:25}),new Creature({name:"Late guard",hp:11}));
+        const after=tracker.getEncounterState();
+        await tracker.add({...plugin,prepareTrackerAdd:()=>false},false,new Creature({name:"Rejected",hp:9}));
+        return {after,failed:tracker.getEncounterState()};
+    });
+    assert.deepEqual(cold.failed,cold.after);
+    assert.equal(cold.after.round,4);
+    assert.equal(cold.after.state,true);
+    assert.equal(cold.after.creatures.length,2);
+    const keeper=cold.after.creatures.find(c=>c.id==="keeper");
+    assert.deepEqual([keeper.active,keeper.currentHP,keeper.initiative],[true,7,17]);
+    check("Add waits for the restored roster, skips duplicate players and stops if restoration fails");
+
     const edited = await page.evaluate(() => {
         const { Creature, plugin, tracker, get } = fixture;
         const wolves = [new Creature({ id: "untouched", name: "Wolf", hp: 11 }), new Creature({ id: "edited", name: "Wolf", hp: 11 })];

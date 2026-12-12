@@ -63,6 +63,7 @@
         saveSettingsWithNotice() { Promise.resolve(this.saveSettings()).catch(console.error); },
         async removeEncounter(name: string) { delete this.data.encounters[name]; await this.saveSettings(); },
         view: { leaf: {} },
+        prepareTrackerAdd: () => true,
         startEncounter(state: InitiativeViewState, useSavedRoster: boolean) {
             tracker.new(this, state, { useSavedRoster });
         },
