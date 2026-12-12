@@ -383,7 +383,7 @@ export default class InitiativeTracker extends Plugin {
         );
 
         this.app.workspace.onLayoutReady(async () => {
-            if (!hadRestoredTracker) await this.addTrackerView();
+            if (!hadRestoredTracker && this.data.showLeafOnStartup !== false) await this.addTrackerView();
             //Update players from < 7.2
             for (const player of this.data.players) {
                 if (player.path) continue;
