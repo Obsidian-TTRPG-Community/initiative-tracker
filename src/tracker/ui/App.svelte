@@ -20,7 +20,7 @@
     tracker.setLogger(new Logger(plugin));
     if (plugin.data.state) {
         const saved = plugin.data.state;
-        plugin.restoreBattle(plugin.startingEncounter ? { ...saved, roll: false, rollHP: false } : saved);
+        plugin.restoreBattle(plugin.startingEncounter ? { ...saved, roll: false, rollHP: false } : saved, false);
     } else {
         tracker.setParty(plugin.data.defaultParty, plugin);
         if (!plugin.startingEncounter) tracker.roll(plugin);
