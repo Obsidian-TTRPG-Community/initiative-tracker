@@ -500,6 +500,7 @@ export default class InitiativeTracker extends Plugin {
                     if (!frontmatter) return;
                     for (const player of players) {
                         const fields = readPlayerNoteFields(frontmatter);
+                        if (fields.name && !this.renamePlayerReferences(player.name, fields.name)) continue;
                         Object.assign(player, fields, { name: fields.name ?? player.name });
 
                         this.playerCreatures.set(
@@ -509,7 +510,7 @@ export default class InitiativeTracker extends Plugin {
                         if (this.view) {
                             const creature = tracker
                                 .getOrderedCreatures()
-                                .find((c) => c.name === player.name);
+                                .find((c) => c.player && c.name === player.name);
                             if (creature) {
                                 creature.level = player.level;
                                 creature["statblock-link"] = player["statblock-link"];
@@ -729,6 +730,26 @@ export default class InitiativeTracker extends Plugin {
         });
         if (this.builder) await this.app.workspace.revealLeaf(this.builder.leaf);
     }
+    private renamePlayerReferences(previous: string, next: string): boolean {
+        if (previous === next) return true;
+        const key = playerIdentity({ name: next });
+        const active = this.view ? tracker.getOrderedCreatures() : this.data.state?.creatures ?? [];
+        if ([...this.players.keys(), ...active.filter(c => c.player).map(c => c.name)]
+            .some(name => name !== previous && playerIdentity({ name }) === key)) {
+            new Notice(`A player named ${next} already exists. Kept ${previous} unchanged.`);
+            return false;
+        }
+        this.playerCreatures.delete(previous);
+        for (const party of this.data.parties) {
+            party.players = party.players.map(name => name === previous ? next : name);
+        }
+        // Named saves are historical snapshots. Only follow the rename in the current battle.
+        for (const row of active) {
+            if (row.player && row.name === previous) row.name = next;
+        }
+        return true;
+    }
+
     async updatePlayer(existing: HomebrewCreature, player: HomebrewCreature) {
         if (!this.playerCreatures.has(existing.name)) {
             await this.savePlayer(player);
@@ -736,6 +757,7 @@ export default class InitiativeTracker extends Plugin {
         }
 
         const creature = this.playerCreatures.get(existing.name);
+        if (!this.renamePlayerReferences(existing.name, player.name)) return;
         creature.update(player);
 
         this.data.players.splice(
@@ -744,19 +766,18 @@ export default class InitiativeTracker extends Plugin {
             player
         );
 
-        this.playerCreatures.delete(existing.name);
         this.playerCreatures.set(player.name, creature);
 
         const view = this.view;
         if (view) {
             for (const combatant of tracker.getOrderedCreatures()) {
-                if (!combatant.player || combatant.name !== existing.name) continue;
+                if (!combatant.player || combatant.name !== player.name) continue;
                 combatant.path = player.path;
                 combatant.note = player.note;
                 combatant.level = player.level;
                 combatant["statblock-link"] = player["statblock-link"];
             }
-            tracker.updateState();
+            tracker.updateAndSave();
         }
 
         await this.saveSettings();
