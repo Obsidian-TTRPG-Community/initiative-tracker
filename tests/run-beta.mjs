@@ -241,6 +241,8 @@ try {
     await runCommunityChecks(page, browser, `http://127.0.0.1:${server.address().port}`, out, check);
     await runUatChecks(page, `http://127.0.0.1:${server.address().port}`, check);
     await runEncounterPersistenceChecks(page, `http://127.0.0.1:${server.address().port}`, check);
+    const { runAddHpChecks } = await import("./add-hp-checks.mjs");
+    await runAddHpChecks(page, `http://127.0.0.1:${server.address().port}`, check);
     assert.deepEqual(errors,[]); check("no browser runtime errors");
     console.log(`${checks} beta interaction checks passed. Screenshots: ${out}`);
 } catch (error) {
