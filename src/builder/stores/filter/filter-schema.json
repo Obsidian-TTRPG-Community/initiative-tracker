@@ -49,6 +49,7 @@
                 "derive": {
                     "type": "boolean"
                 },
+                "contextual": { "type": "boolean" },
                 "fields": {
                     "items": {
                         "type": "string"

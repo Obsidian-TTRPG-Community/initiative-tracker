@@ -118,6 +118,46 @@ export async function runBuilderChecks(page, url, out, check) {
         descending: true, results: ["Fen Scout", "Fen Beetle"]
     });
     check('bestiary refresh preserves active search, type and range filters and keeps the chosen sort');
+    const facets = await page.evaluate(() => {
+        const {createTable,createFilterStore,get,plugin:host}=fixture;
+        const plugin={...host,data:structuredClone(host.data),saveSettingsWithNotice(){}};
+        const rows=[
+            {name:'Tower',level:'Hazard 12',trait_01:'Trap',trait_02:'Metal'},
+            {name:'Elf',level:'Creature −1',traits:['Sylvan','Elf 10']},
+            {name:'Scout',level:2,trait_01:'Elf 2',trait_02:'sylvan'},
+            {name:'Missing'}
+        ];
+        const table=createTable(plugin,rows);
+        const filters=createFilterStore(table.creatures,plugin);
+        const option=(id,field)=>({id,type:2,text:id,fields:[field],derive:true,options:[]});
+        filters.appendGroup([option('type','pf2.type'),{...option('traits','pf2.traits'),contextual:true},
+            {id:'manual',type:2,text:'Manual',fields:['name'],derive:false,options:['z','a']}]);
+        const map=get(filters.filters), traits=map.get('traits'), type=map.get('type');
+        const read=()=>[get(filters.filtered).map(r=>r.name),[...traits.options]];
+        const initial=read();
+        type.set(['creature']);
+        const limited=read();
+        traits.set(['elf 2']);
+        const matching=read();
+        type.set(['hazard']);
+        const retained=read();
+        filters.reset();
+        const restored=read();
+        table.setHeadersFromState([{field:'pf2.level',text:'Level',type:1}]);
+        table.sort(get(table)[0]);
+        return {initial,limited,matching,retained,restored,manual:map.get('manual').options,
+            sorted:get(table.creatures).map(row=>row.name),untouched:!rows.some(row=>'pf2.type' in row)};
+    });
+    assert.deepEqual(facets.initial[1],['elf 2','elf 10','metal','sylvan','trap']);
+    assert.deepEqual(facets.limited,[['Elf','Scout'],['elf 2','elf 10','sylvan']]);
+    assert.deepEqual(facets.matching[0],['Scout']);
+    assert.deepEqual(facets.retained,[[],['elf 2','metal','trap']]);
+    assert.deepEqual(facets.restored,facets.initial);
+    assert.deepEqual(facets.manual,['z','a']);
+    assert.deepEqual(facets.sorted.filter(n=>n!=='Missing'),['Elf','Scout','Tower']);
+    assert.ok(facets.untouched);
+    check('derived choices sort naturally, optional dependencies preserve selections, manual choices retain order');
+    check('PF2e fields use numeric levels, categories and both trait formats without changing the source');
     await page.getByRole('button',{name:'Add Goblin from bestiary',exact:true}).click();
     await page.getByRole('button',{name:'Add another Goblin',exact:true}).click();
     assert.equal(await page.locator('.encounter-creature-card').count(),1);

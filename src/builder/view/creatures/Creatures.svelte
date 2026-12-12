@@ -5,7 +5,9 @@
     import Filters from "../filters/Filters.svelte";
     import { Menu, setIcon } from "obsidian";
     import Pagination from "./Pagination.svelte";
-    import { NAME_FILTER_ID, type BuiltFilterStore } from "../../stores/filter/filter";
+    import { createFilterStore, NAME_FILTER_ID, FilterType, type Filter, type BuiltFilterStore } from "../../stores/filter/filter";
+    import { SortFunctions } from "../../builder.types";
+    import { getId } from "src/utils/creature";
 
     import type { BuiltTableStore } from "../../stores/table/table";
     import { HeadersModal } from "src/builder/stores/table/headers-modal";
@@ -28,8 +30,31 @@
         setIcon(node, "chevron-down");
     };
 
+    function addPathfinderFields() {
+        const fields = [
+            { field: "pf2.level", text: "Level", type: SortFunctions.CONVERT_FRACTION },
+            { field: "pf2.type", text: "Category", type: SortFunctions.LOCAL_COMPARE },
+            { field: "pf2.traits", text: "Traits", type: SortFunctions.LOCAL_COMPARE }
+        ];
+        const headers = $table.map(header => header.toState());
+        const missing = fields.filter(f => !headers.some(h => h.field === f.field));
+        if (missing.length) table.setHeadersFromState([...headers, ...missing]);
+        const additions: Filter[] = [];
+        for (const { field, text } of fields) {
+            if ([...filterStore.filterMap.values()].some(f => f.fields.includes(field))) continue;
+            const base = { text, id: getId(), fields: [field], derive: true };
+            additions.push(field === "pf2.level"
+                ? { ...base, type: FilterType.Range, options: [-1, 25] }
+                : { ...base, type: FilterType.Options, options: [] });
+        }
+        if (additions.length) filterStore.appendGroup(additions);
+    }
+
     const settingsMenu = (evt: CustomEvent<MouseEvent>) => {
         const menu = new Menu();
+        if (plugin.data.rpgSystem === "pathfinder2e") {
+            menu.addItem(item => item.setTitle("Add PF2e columns and filters").onClick(addPathfinderFields));
+        }
         menu.addItem((item) => {
             item.setTitle("Edit Headers").onClick(() => {
                 openHeadersModal();
@@ -135,24 +160,14 @@
     }
 
     const openFiltersModal = () => {
-        const modal = new FiltersModal(plugin.app, $layout, filterStore);
-        modal.open();
-        modal.onClose = () => {
-            if (modal.canceled) return;
-            $layout = modal.layout;
-        };
+        const draft = createFilterStore(creatures, {
+            data: { builder: structuredClone(plugin.data.builder) },
+            saveSettingsWithNotice() {}
+        });
+        new FiltersModal(plugin.app, draft, filterStore.applyDraft).open();
     };
     const openHeadersModal = () => {
-        const modal = new HeadersModal(plugin.app, $table.map((t) => t.toState()));
-        modal.open();
-        modal.onClose = () => {
-            if (modal.canceled) return;
-            if (modal.reset) {
-                table.resetToDefault();
-                return;
-            }
-            table.setHeadersFromState(modal.headers);
-        };
+        new HeadersModal(plugin.app, $table.map(t => t.toState()), table.setHeadersFromState).open();
     };
 
     let page = 1;

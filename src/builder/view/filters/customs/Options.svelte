@@ -6,18 +6,23 @@
 </script>
 
 <div class="multiselect-container">
+    {#if filter.options.length || $filter.length}
     <Multiselect
         options={filter.options.flat()}
         bind:selected={$filter}
         outerDivClass="multiselect-dropdown"
         placeholder={filter.text}
     />
+    {:else}
+        <input type="text" aria-label={filter.text} placeholder={filter.text + " · No choices"} disabled />
+    {/if}
 </div>
 
 <style scoped>
     .multiselect-container {
         width: 100%;
     }
+    .multiselect-container input { width: 100%; min-width: 0; }
     .multiselect-container :global(.multiselect-dropdown) {
         height: auto;
         min-height: var(--input-height, 30px);

@@ -1,4 +1,5 @@
 import copy from "fast-copy";
+import { bestiaryValue } from "../bestiary-value";
 import type { SRDMonster } from "src/types/creatures";
 import { prepareSimpleSearch } from "obsidian";
 import type InitiativeTracker from "src/main";
@@ -25,6 +26,7 @@ interface BaseFilter {
     text: string;
     id: string;
     derive: boolean;
+    contextual?: boolean;
 }
 interface RangeFilter extends BaseFilter {
     type: FilterType.Range;
@@ -131,7 +133,7 @@ const createOptionsFilter: FilterFactory<OptionsFilter> = (filter) => {
             if (Array.isArray(value)) {
                 return value.some((item: unknown) => (typeof item === "string" || typeof item === "number") && values.includes(normalize(item)));
             }
-            return typeof value === "string" && values.includes(normalize(value));
+            return (typeof value === "string" || typeof value === "number") && values.includes(normalize(value));
         },
         update,
         filter,
@@ -176,9 +178,13 @@ function getFilterStore(filter: Filter) {
 }
 export type BuiltFilterStore = ReturnType<typeof createFilterStore>;
 
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const sortOptions = (values: (string | number)[]) =>
+    values.sort((a, b) => collator.compare(String(a), String(b)));
+
 function deriveOptions(filter: Filter, creatures: SRDMonster[]) {
     if (!filter.derive || filter.type === FilterType.Search) return;
-    const values: unknown[] = creatures.flatMap((creature) => filter.fields.map((field): unknown => creature[field]));
+    const values = creatures.flatMap(creature => filter.fields.map(field => bestiaryValue(creature, field)));
     if (filter.type === FilterType.Range) {
         const range = values.reduce<[number, number] | undefined>((range, value) => {
             if (typeof value !== "string" && typeof value !== "number") return range;
@@ -192,6 +198,7 @@ function deriveOptions(filter: Filter, creatures: SRDMonster[]) {
     const options = new Set<string | number>();
     for (const value of values) {
         if (typeof value === "string") options.add(normalize(value));
+        else if (typeof value === "number" && Number.isFinite(value)) options.add(value);
         else if (Array.isArray(value)) {
             for (const item of value as unknown[]) {
                 if (typeof item === "string" || (typeof item === "number" && Number.isFinite(item))) {
@@ -200,12 +207,21 @@ function deriveOptions(filter: Filter, creatures: SRDMonster[]) {
             }
         }
     }
-    if (options.size) filter.options = [...options];
+    filter.options = sortOptions([...options]);
+}
+
+function matches(creature: SRDMonster, filter: FilterStore) {
+    if (!filter.filter.fields.length) return true;
+    return filter.filter.fields.some(field => {
+        const value = bestiaryValue(creature, field);
+        if (filter.type === FilterType.Options) return filter.compare(value);
+        return (typeof value === "string" || typeof value === "number") && filter.compare(value);
+    });
 }
 
 export function createFilterStore(
     creatures: Writable<SRDMonster[]>,
-    plugin: InitiativeTracker
+    plugin: { data: Pick<InitiativeTracker["data"], "builder">; saveSettingsWithNotice: () => void }
 ) {
     const buildAndSubscribe = (filter: Filter) => {
         const store = getFilterStore(filter);
@@ -258,29 +274,15 @@ export function createFilterStore(
         if (filter.id !== NAME_FILTER_ID) buildAndSubscribe(filter);
     }
     const filtered = derived([creatures, filters$], ([creatures, filters$]) => {
-        const filtered: SRDMonster[] = [];
         const filters = Array.from(filters$.values());
-        for (const creature of creatures) {
-            if (
-                filters.every((filter) => {
-                    if (!filter.filter.fields.length) return true;
-                    for (const field of filter.filter.fields) {
-                        if (!(field in creature)) continue;
-                        const value: unknown = creature[field];
-                        if (filter.type === FilterType.Options && Array.isArray(value)) {
-                            // Option filters also match list-valued bestiary fields.
-                            return filter.compare(value);
-                        }
-                        return (typeof value === "string" || typeof value === "number")
-                            ? filter.compare(value) : filter.getIsDefault();
-                    }
-                    return true;
-                })
-            ) {
-                filtered.push(creature);
-            }
+        const active = filters.filter(filter => !filter.getIsDefault());
+        for (const store of filters) {
+            if (store.type !== FilterType.Options || !store.filter.derive || !store.filter.contextual) continue;
+            const options = { ...store.filter };
+            deriveOptions(options, creatures.filter(c => active.every(f => f === store || matches(c, f))));
+            store.options = sortOptions([...new Set([...options.options, ...get(store)])]);
         }
-        return filtered;
+        return creatures.filter(c => active.every(f => matches(c, f)));
     });
 
     const layout = writable(layouts ?? getDefaultLayout());
@@ -356,13 +358,38 @@ export function createFilterStore(
                 else store.set(selected);
             } else if (store.type === FilterType.Options && filter.type === FilterType.Options) {
                 deriveOptions(filter, entries);
-                store.options = [...new Set([...filter.options, ...get(store)])];
+                store.options = sortOptions([...new Set([...filter.options, ...get(store)])]);
             }
         }
         filters$.set(map);
     }
 
     return {
+        applyDraft: (nextLayout: FilterLayout, definitions: Map<string, Filter>) => {
+            const ids = new Set(nextLayout.flatMap(group => group.nested.map(item => item.id)));
+            for (const group of get(layout)) {
+                for (const {id} of group.nested) {
+                    if (id !== NAME_FILTER_ID && !ids.has(id)) remove(id, map);
+                }
+            }
+            for (const id of ids) {
+                const definition = definitions.get(id);
+                if (id === NAME_FILTER_ID || !definition ||
+                    JSON.stringify(map.get(id)?.filter) === JSON.stringify(definition)) continue;
+                remove(id, map);
+                add(copy(definition), map);
+            }
+            filters$.set(map);
+            setLayout(copy(nextLayout));
+        },
+        appendGroup: (filters: Filter[]) => {
+            for (const filter of filters) add(filter, map);
+            filters$.set(map);
+            setLayout([...get(layout), {
+                id: getId(), type: "nested",
+                nested: filters.map(({id}) => ({id, type: "filter"}))
+            }]);
+        },
         add: (filter: Filter) =>
             updateAndSave((filters) => add(filter, filters)),
         update: (id: string, newFilter: Filter) =>

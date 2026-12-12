@@ -1,5 +1,6 @@
 <script lang="ts">
     import { tracker } from "src/tracker/stores/tracker";
+    import { bestiaryValue } from "../../stores/bestiary-value";
     import { tooltip } from "src/ui/tooltip";
     import type { SRDMonster } from "src/types/creatures";
     import { setIcon } from "obsidian";
@@ -122,7 +123,8 @@
                 <Nullable str={xp === null ? DEFAULT_UNDEFINED : xp.toLocaleString()} />
             </td>
         {:else}
-            <td><Nullable str={creature[header.field] ?? DEFAULT_UNDEFINED} /></td>
+            {@const value = bestiaryValue(creature, header.field)}
+            <td>{Array.isArray(value) ? value.join(", ") || DEFAULT_UNDEFINED : value ?? DEFAULT_UNDEFINED}</td>
         {/if}
     {/each}
 </tr>

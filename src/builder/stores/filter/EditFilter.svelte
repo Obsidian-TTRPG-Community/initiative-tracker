@@ -1,6 +1,5 @@
 <script lang="ts">
     import {
-        ButtonComponent,
         ExtraButtonComponent,
         Notice,
         Setting,
@@ -15,7 +14,7 @@
     export let filter: Filter;
     export let original: Filter;
 
-    const dispatch = createEventDispatcher<{ cancel: null; update: Filter }>();
+    const dispatch = createEventDispatcher<{ cancel: null; update: Filter; save: null }>();
 
     const reset = (node: HTMLElement) => {
         new Setting(node).setName("Reset").addExtraButton((b) => {
@@ -125,9 +124,6 @@
                         ).inputEl.type = "number")
             );
     };
-    const cancel = (node: HTMLElement) => {
-        new ButtonComponent(node).setButtonText("Cancel").setCta();
-    };
     $: dispatch("update", filter);
 </script>
 
@@ -141,6 +137,10 @@
         on:update={(evt) => updateFields(evt.detail)}
     />
     <div use:derive />
+    {#if filter.type === FilterType.Options && filter.derive}
+        <label><input type="checkbox" bind:checked={filter.contextual} />
+            Limit choices to creatures matching the other filters</label>
+    {/if}
     {#if !filter.derive}
         {#if filter.type == FilterType.Range}
             <div use:range />
@@ -154,5 +154,6 @@
     {/if}
 {/key}
 <div class="cancel-button">
-    <div use:cancel on:click={() => dispatch("cancel")} />
+    <button type="button" on:click={() => dispatch("cancel")}>Cancel</button>
+    <button type="button" class="mod-cta" on:click={() => dispatch("save")}>Save filter</button>
 </div>

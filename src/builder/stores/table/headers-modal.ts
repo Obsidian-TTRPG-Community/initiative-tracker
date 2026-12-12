@@ -5,29 +5,26 @@ import type { TableHeaderState } from "src/builder/builder.types";
 import copy from "fast-copy";
 
 export class HeadersModal extends Modal {
-    canceled: boolean = false;
-    reset = false;
-    constructor(app: App, public headers: TableHeaderState[]) {
+    private ui: Headers;
+    constructor(app: App, public headers: TableHeaderState[], private save: (headers: TableHeaderState[]) => void) {
         super(app);
     }
     onOpen() {
         this.titleEl.setText("Edit Headers");
-        const ui = new Headers({
+        this.ui = new Headers({
             target: this.contentEl,
             props: {
-                headers: copy(this.headers)
+                headers: copy(this.headers),
+                ownerApp: this.app
             }
         });
-        ui.$on("update", (evt: CustomEvent<TableHeaderState[]>) => {
-            this.headers = copy(evt.detail);
-        });
-        ui.$on("cancel", () => {
-            this.canceled = true;
+        this.ui.$on("save", (evt: CustomEvent<TableHeaderState[]>) => {
+            this.save(copy(evt.detail));
             this.close();
         });
-        ui.$on("reset", () => {
-            this.reset = true;
-            this.close();
-        });
+        this.ui.$on("cancel", () => this.close());
+    }
+    onClose() {
+        this.ui?.$destroy();
     }
 }

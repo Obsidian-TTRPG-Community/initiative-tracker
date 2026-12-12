@@ -9,6 +9,7 @@ import { players } from "../players";
 import type InitiativeTracker from "../../../main";
 import copy from "fast-copy";
 import { getId } from "../../../utils/creature";
+import { bestiaryValue } from "../bestiary-value";
 
 export const playerCount = writable(0);
 
@@ -23,13 +24,13 @@ export class TableHeader {
     ) {}
     public sortAsc(a: SRDMonster, b: SRDMonster) {
         if (this.type === SortFunctions.CONVERT_FRACTION) {
-            const first = convertFraction(a[this.field] ?? 0);
-            const second = convertFraction(b[this.field] ?? 0);
+            const first = convertFraction(bestiaryValue(a, this.field) ?? 0);
+            const second = convertFraction(bestiaryValue(b, this.field) ?? 0);
             return (Number.isFinite(first) ? first : 0) -
                 (Number.isFinite(second) ? second : 0);
         }
         // Scripted and unknown legacy types use the linked field's text.
-        return String(a[this.field] ?? "").localeCompare(String(b[this.field] ?? ""));
+        return String(bestiaryValue(a, this.field) ?? "").localeCompare(String(bestiaryValue(b, this.field) ?? ""));
     }
 
     public sortDesc(a: SRDMonster, b: SRDMonster) {

@@ -1,8 +1,8 @@
 <script lang="ts">
     import { flip } from "svelte/animate";
     import { dndzone } from "svelte-dnd-action";
-    import { NAME_HEADER, TableHeader } from "./table";
-    import { ButtonComponent, Setting, setIcon } from "obsidian";
+    import { DEFAULT_HEADERS, NAME_HEADER, TableHeader } from "./table";
+    import { type App, Setting, setIcon } from "obsidian";
     import { createEventDispatcher } from "svelte";
     import { SORT_NUMBER, SORT_STRING } from "src/utils";
     import { EditModal } from "./edit-modal";
@@ -13,12 +13,12 @@
     } from "src/builder/builder.types";
 
     const dispatch = createEventDispatcher<{
-        update: TableHeaderState[];
+        save: TableHeaderState[];
         cancel: null;
-        reset: null;
     }>();
 
     export let headers: TableHeaderState[];
+    export let ownerApp: App;
     type DraggableHeader = { id: string; header: TableHeaderState };
     let items: DraggableHeader[] = [];
     for (const header of headers) {
@@ -32,16 +32,8 @@
         items = e.detail.items;
     }
 
-    $: dispatch(
-        "update",
-        items.reduce((a, b) => {
-            a.push(b.header);
-            return a;
-        }, [])
-    );
-
     const openModal = async (header?: TableHeaderState) => {
-        const modal = new EditModal(app);
+        const modal = new EditModal(ownerApp);
         modal.header = header ? { ...header } : TableHeader.defaultState;
         if (header) modal.editing = true;
         modal.open();
@@ -128,12 +120,9 @@
             .setDesc("Reset table headers to defaults.")
             .addExtraButton((b) =>
                 b.setIcon("reset").onClick(() => {
-                    dispatch("reset");
+                    items = DEFAULT_HEADERS.map(header => ({ id: getId(), header: { ...header } }));
                 })
             );
-    };
-    const cancel = (node: HTMLElement) => {
-        new ButtonComponent(node).setButtonText("Cancel").setCta();
     };
 </script>
 
@@ -162,7 +151,8 @@
 </div>
 
 <div class="cancel-button">
-    <div use:cancel on:click={() => dispatch("cancel")} />
+    <button type="button" on:click={() => dispatch("cancel")}>Cancel</button>
+    <button type="button" class="mod-cta" on:click={() => dispatch("save", items.map(item => item.header))}>Save headers</button>
 </div>
 
 <style scoped>
@@ -185,6 +175,7 @@
         align-items: center;
     }
     .cancel-button {
+        gap: 0.5rem;
         display: flex;
         justify-content: flex-end;
     }
