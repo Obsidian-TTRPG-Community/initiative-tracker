@@ -10,10 +10,14 @@
     setContext('plugin', plugin);
     const dispatch = createEventDispatcher();
     let role = 'enemy', query = '', name = '', hp = '1', ac = '10', modifier = '0', level = '1', quantity = '1', initiative = '';
-    let source: any = {}, rollMode = 'manual', hidden = false, rollHP = false, fixed = false, error = '';
+    let source: any = {}, rollMode = 'manual', hidden = false, fixed = false, error = '';
+    // A form override lasts for this Add only. Explicit HP wins over the default.
+    let rollHP = plugin.data.rollHP ?? false;
+    let manualHP = false;
     $: catalogue = role === 'player' ? [...(plugin.players?.values() ?? [])] : (plugin.bestiary ?? []);
     $: matches = query.trim() ? catalogue.filter(c => c.name?.toLowerCase().includes(query.toLowerCase())).slice(0, 20) : [];
     function choose(item: any) {
+        manualHP = false;
         const creature = Creature.from(item);
         source = { ...item }; name = creature.name; hp = String(creature.max ?? 1); ac = String(creature.ac ?? 10);
         modifier = JSON.stringify(creature.modifier ?? 0); level = String(creature.level ?? 1); query = '';
@@ -43,7 +47,7 @@
             }
             items.push(item);
         }
-        tracker.addPrepared(plugin, rollHP, ...items);
+        tracker.addPrepared(plugin, role !== 'player' && rollHP && !manualHP, ...items);
         dispatch('close');
     }
 </script>
@@ -55,8 +59,8 @@
     {#if query.trim()}<div class="search-results">{#each matches as item}<button type="button" on:click={() => choose(item)}>{item.name}</button>{:else}<small>No matches. Enter a name and stats below.</small>{/each}</div>{/if}
     <label>Name<input bind:value={name} required /></label>
     <div class="fields">
-        <NumberEntry label="HP" value={hp} decimal min={0} on:set={(event) => hp = event.detail}>
-            <input aria-label="HP" type="number" min="0" step="any" bind:value={hp} required />
+        <NumberEntry label="HP" value={hp} decimal min={0} on:set={(event) => { hp = event.detail; manualHP = true; }}>
+            <input aria-label="HP" type="number" min="0" step="any" bind:value={hp} on:input={() => manualHP = true} required />
         </NumberEntry>
         <NumberEntry label="AC" value={ac} decimal sign="minus" allowText on:set={(event) => ac = event.detail}>
             <input aria-label="AC" bind:value={ac} required />
@@ -83,7 +87,8 @@
         </NumberEntry>
     {:else}<small>Only the new combatants are rolled. With shared initiative enabled, matching creatures join their existing initiative.</small>{/if}
     <details><summary>More options</summary><label class="inline"><input type="checkbox" bind:checked={hidden} />Hidden from player view</label><label class="inline"><input type="checkbox" bind:checked={fixed} />Keep initiative fixed when rerolling</label>
-    {#if plugin.canUseDiceRoller}<label class="inline"><input type="checkbox" bind:checked={rollHP} />Roll HP from available hit dice</label>{/if}</details>
+    {#if plugin.canUseDiceRoller && role !== 'player'}<label class="inline"><input type="checkbox" checked={rollHP && !manualHP}
+        on:change={event => { rollHP = event.currentTarget.checked; manualHP = false; }} />Roll HP from available hit dice</label>{/if}</details>
     {#if error}<p role="alert">{error}</p>{/if}
     <footer><button type="button" on:click={() => dispatch('close')}>Cancel</button><button class="mod-cta" type="submit">Add to encounter</button></footer>
 </form>
