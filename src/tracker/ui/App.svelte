@@ -20,7 +20,7 @@
     tracker.setLogger(new Logger(plugin));
     if (plugin.data.state) {
         const saved = plugin.data.state;
-        plugin.restoreBattle(plugin.startingEncounter ? { ...saved, roll: false, rollHP: false } : saved, false);
+        plugin.restoreBattle(plugin.startingEncounter ? { ...saved, roll: false, rollHP: false } : saved);
     } else {
         tracker.setParty(plugin.data.defaultParty, plugin);
         if (!plugin.startingEncounter) tracker.roll(plugin);
@@ -41,7 +41,7 @@
     {#if library}
         <EncounterLibrary mode={library} initialName={$name} getSnapshot={tracker.getEncounterState}
             on:cancel={() => library = null} on:saved={(event) => { $name = event.detail; tracker.updateAndSave(); }}
-            restore={(encounter) => tracker.new(plugin, encounter, {useSavedRoster:true})} />
+            showRecovery restore={(encounter) => plugin.switchBattle(encounter, true)} />
     {/if}
 </div>
 

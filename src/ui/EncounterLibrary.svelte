@@ -9,7 +9,8 @@
     export let mode: "save" | "load" = "save";
     export let initialName: string;
     export let getSnapshot: () => InitiativeViewState;
-    export let restore: ((encounter: InitiativeViewState) => void) | undefined = undefined;
+    export let restore: ((encounter: InitiativeViewState) => void | Promise<boolean>) | undefined = undefined;
+    export let showRecovery = false;
 
     const plugin = getContext<InitiativeTracker>("plugin");
     const { data } = tracker;
@@ -17,6 +18,7 @@
     let encounterName = initialName ?? "";
     let query = "", checking = false, busy = false, error = "", deleting = "";
     $: title = mode === "save" ? "Save encounter" : "Load encounter";
+    $: recovery = showRecovery && !query.trim() ? $data.previousBattle : null;
     $: matches = Object.entries($data.encounters).filter(([name]) => name.toLowerCase().includes(query.trim().toLowerCase()))
         .sort(([a, first], [b, second]) => (second?.timestamp ?? 0) - (first?.timestamp ?? 0) || a.localeCompare(b));
 
@@ -37,15 +39,21 @@
         finally { busy = false; }
     }
 
-    function load(encounter: InitiativeViewState) {
+    async function load(encounter: InitiativeViewState) {
+        if (busy) return;
+        busy = true;
+        error = "";
         try {
             if (!encounter) throw new Error("Empty encounter record");
-            restore?.(encounter);
+            if (await restore?.(encounter) === false) {
+                error = "Could not switch encounters. Please try again.";
+                return;
+            }
             dispatch("cancel");
         } catch (failure) {
             console.error("Could not restore the encounter.", failure);
             error = "Could not restore this encounter. Your current encounter was kept.";
-        }
+        } finally { busy = false; }
     }
 
     async function remove(name: string) {
@@ -75,6 +83,15 @@
         <label><input type="search" aria-label="Find a saved encounter" placeholder="Find a saved encounter" bind:value={query} on:input={() => deleting = ''} /></label>
         <div class="panel-scroll encounter-list">
             {#if error}<p role="alert">{error}</p>{/if}
+            {#if recovery}
+                <div class="saved-row">
+                    <button type="button" disabled={busy} class="saved-encounter previous-battle"
+                        on:click={() => load({ ...recovery, roll: false, rollHP: false })}>
+                        <strong>Previous Battle</strong>
+                        <small>{recovery.name || "Unnamed encounter"} · Round {recovery.round ?? 1} · Recovery</small>
+                    </button>
+                </div>
+            {/if}
             {#each matches as [name, encounter] (name)}
                 <div class="saved-row">
                     <button type="button" disabled={busy} class="saved-encounter" on:click={() => load(encounter)}>
@@ -89,7 +106,7 @@
                     {/if}
                 </div>
             {:else}
-                <p>{query.trim() ? 'No encounters match that search.' : 'Saved encounters will appear here.'}</p>
+                {#if !recovery}<p>{query.trim() ? 'No encounters match that search.' : 'Saved encounters will appear here.'}</p>{/if}
             {/each}
         </div>
     {/if}

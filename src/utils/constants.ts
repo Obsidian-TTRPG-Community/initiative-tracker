@@ -58,6 +58,7 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     beginnerTips: true,
     displayDifficulty: true,
     encounters: {},
+    previousBattle: null,
     warnedAboutImports: false,
     openState: {
         battle: true,

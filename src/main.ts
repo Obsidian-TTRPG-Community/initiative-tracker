@@ -23,7 +23,7 @@ import type { InitiativeTrackerData } from "./settings/settings.types";
 import { SyncedSettings } from "./settings/synced-settings";
 import { readPlayerNoteFields, unlinkPlayerNote } from "./settings/player-note";
 import type { BuilderState } from "./builder/builder.types";
-import type { InitiativeViewState } from "./tracker/view.types";
+import { validateEncounterState, type InitiativeViewState } from "./tracker/view.types";
 import type { HomebrewCreature } from "./types/creatures";
 import type { SRDMonster } from "./types/creatures";
 import InitiativeTrackerSettings from "./settings/settings";
@@ -201,7 +201,7 @@ export default class InitiativeTracker extends Plugin {
                     return Object.hasOwn(this.data.encounters, encounter);
                 }
                 if (Object.hasOwn(this.data.encounters, encounter)) {
-                    this.restoreBattle(this.data.encounters[encounter]);
+                    void this.switchBattle(this.data.encounters[encounter], true);
                 }
             }
         });
@@ -682,7 +682,7 @@ export default class InitiativeTracker extends Plugin {
         try {
             // The pane restores the previous battle while it loads. Set the new encounter afterwards.
             await this.revealTrackerView();
-            tracker.new(this, state, { useSavedRoster });
+            await this.switchBattle(state, useSavedRoster);
         } catch (error) {
             this.reportFailure("Could not start the encounter. Check the creature list and retry.", error);
         } finally {
@@ -855,7 +855,7 @@ export default class InitiativeTracker extends Plugin {
         }
         tracker.setData(this.data, this.app.workspace);
         if (state !== data.state && data.state?.creatures && this.view) {
-            this.restoreBattle(data.state, false);
+            this.restoreBattle(data.state);
         }
     }
 
@@ -878,10 +878,39 @@ export default class InitiativeTracker extends Plugin {
         new Notice(message);
     }
 
-    restoreBattle(state: InitiativeViewState, persist = true) {
+    private switchingBattle = false;
+
+    // Only deliberate switches rotate recovery. A background restore must never
+    // replace it, even when the tracker was deferred on startup.
+    async switchBattle(state?: InitiativeViewState, useSavedRoster = false): Promise<boolean> {
+        if (this.switchingBattle) return false;
+        this.switchingBattle = true;
+        try {
+            if (state !== undefined || useSavedRoster) validateEncounterState(state);
+            const current = () => this.view ? tracker.getEncounterState() : this.data.state;
+            const battle = current();
+            if (battle?.state) {
+                try {
+                    await this.syncedSettings.checkpointBattle(battle, current);
+                } catch (error) {
+                    this.reportFailure("Could not safely save Previous Battle. Your battle is still open. Try again.", error);
+                    return false;
+                }
+            }
+            tracker.new(this, state, { useSavedRoster });
+            return true;
+        } catch (error) {
+            this.reportFailure("Could not switch encounters. Check the encounter and try again.", error);
+            return false;
+        } finally {
+            this.switchingBattle = false;
+        }
+    }
+
+    restoreBattle(state: InitiativeViewState) {
         try {
             // A background restore keeps the saved HP even if rolling is enabled.
-            tracker.new(this, persist ? state : { ...state, rollHP: false }, { useSavedRoster: true, persist });
+            tracker.new(this, { ...state, rollHP: false }, { useSavedRoster: true, persist: false });
         } catch (error) {
             this.reportFailure("Could not restore the battle. The current tracker was kept.", error);
         }

@@ -216,6 +216,39 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     assert.deepEqual(rejected, { failed: true, liveAfterFailure: "Existing", diskAfterUnrelatedSave: "Existing", retry: "Overwrite", count: 1 });
     check("a failed staged overwrite does not leak into unrelated saves, and a retry writes one encounter");
 
+    const recovery = await page.evaluate(async () => {
+        const { SyncedSettings } = fixture;
+        const live = { name: "Bridge", state: true, round: 2, creatures: [{ name: "Guard", currentHP: 6 }] };
+        let disk = { encounters: { Bridge: { name: "Bridge", creatures: [] } }, previousBattle: null };
+        let local = structuredClone(disk);
+        let fail = true, advance = false;
+        const sync = new SyncedSettings(local, {
+            current: () => local, read: async () => structuredClone(disk),
+            apply: next => { local = next; },
+            write: async next => {
+                if (fail) throw new Error("Disk unavailable");
+                if (advance) live.round++;
+                disk = structuredClone(next);
+            }
+        });
+        const checkpoint = () => sync.checkpointBattle(live, () => live).then(() => true, () => false);
+        const failed = await checkpoint();
+        fail = false;
+        await sync.reconcile(true);
+        const afterFailure = disk.previousBattle;
+        const retry = await checkpoint();
+        live.creatures[0].currentHP = 1;
+        const frozen = local.previousBattle.creatures[0].currentHP;
+        advance = true;
+        const raced = await checkpoint();
+        live.state = false;
+        await checkpoint();
+        return { failed, afterFailure, retry, frozen, raced, round: disk.previousBattle.round, saves: disk.encounters };
+    });
+    assert.deepEqual(recovery, { failed:false, afterFailure:null, retry:true, frozen:6, raced:false, round:2,
+        saves:{ Bridge:{ name:"Bridge", creatures:[] } } });
+    check("Previous Battle isolates named saves, rejects failed or racing switches and skips inactive encounters");
+
     const suggestions = await page.evaluate(() => {
         const { EncounterSuggester, plugin } = fixture;
         const suggester = new EncounterSuggester(plugin);
