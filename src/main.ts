@@ -920,34 +920,22 @@ export default class InitiativeTracker extends Plugin {
             this.reportFailure("Could not restore the battle. The current tracker was kept.", error);
         }
     }
-    private getActiveCombatant(): CreatureView | undefined {
-        const last = this.lastCombatantLeaf;
-        if (last?.view instanceof CreatureView && this.app.workspace.getLeavesOfType(CREATURE_TRACKER_VIEW).includes(last)) {
-            return last.view;
-        }
-        this.lastCombatantLeaf = null;
-        return this.combatant;
-    }
     attachCombatantDetails(creature: Creature, target: HTMLElement, owner: Component = this) {
         return mountCombatantDetails(this, creature, target, owner);
     }
     async openCombatant(creature: Creature, newLeaf: boolean = false) {
         if (!this.canUseStatBlocks) return;
-        const existing = this.getActiveCombatant();
-        if (newLeaf || !existing) {
-            const leaf = this.app.workspace.getRightLeaf(true);
-            await leaf.setViewState({
-                type: CREATURE_TRACKER_VIEW
-            });
-            this.lastCombatantLeaf = leaf;
-            const view = leaf.view as CreatureView;
-            await view.render(creature);
-            await this.app.workspace.revealLeaf(leaf);
-        } else {
-            this.lastCombatantLeaf = existing.leaf;
-            await existing.render(creature);
-            await this.app.workspace.revealLeaf(existing.leaf);
-        }
+        const workspace = this.app.workspace;
+        const leaves = workspace.getLeavesOfType(CREATURE_TRACKER_VIEW);
+        // On restart a collapsed sidebar can already own a deferred combatant.
+        // Reveal the leaf before accessing its view, including on mobile.
+        const existing = leaves.includes(this.lastCombatantLeaf) ? this.lastCombatantLeaf : leaves[0];
+        const leaf = !newLeaf && existing ? existing : workspace.getRightLeaf(true);
+        if (!leaf) return;
+        if (leaf !== existing) await leaf.setViewState({ type: CREATURE_TRACKER_VIEW });
+        this.lastCombatantLeaf = leaf;
+        await workspace.revealLeaf(leaf);
+        if (leaf.view instanceof CreatureView) await leaf.view.render(creature);
     }
     private _builderIcon: HTMLElement;
     setBuilderIcon() {

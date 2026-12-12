@@ -30,6 +30,9 @@
         if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
         event.preventDefault();
         event.stopPropagation();
+        buttonMenu(event);
+    }
+    function buttonMenu(event: Event) {
         const button = event.currentTarget as HTMLButtonElement;
         const { left, bottom } = button.getBoundingClientRect();
         showCreatureMenu(creature, edit, { x: left, y: bottom }, button.ownerDocument);
@@ -100,7 +103,7 @@
             <span class="name" class:player={creature.player} class:ally={creature.friendly}>{name}</span>
         </button>
         <button type="button" class="creature-actions" class:mobile-actions={Platform.isMobile} aria-label={`Actions for ${name}`} use:actionsIcon
-            on:click|stopPropagation={(evt) => showCreatureMenu(creature, edit, evt, evt.view?.document)} />
+            on:click|stopPropagation={buttonMenu} />
     </div>
     {#if statuses.size}
         <!-- svelte-ignore a11y-click-events-have-key-events -->

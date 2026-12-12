@@ -221,6 +221,9 @@ export class CreatureView extends ItemView {
         await super.setState(state, result);
     }
     async render(creature?: Creature) {
+        // A pending restore must not replace a newer manual selection.
+        this.bestiaryUnload?.();
+        this.bestiaryUnload = null;
         this.unmountDetails?.();
         this.unmountDetails = null;
         this.currentCreatureId = creature?.id ?? null;
