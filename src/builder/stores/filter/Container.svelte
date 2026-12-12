@@ -6,7 +6,7 @@
         type FilterLayout
     } from "./filter";
     import Filters from "./Filters.svelte";
-    import { ButtonComponent, Setting, type App } from "obsidian";
+    import { Setting, type App } from "obsidian";
     import copy from "fast-copy";
     import { getId } from "src/utils/creature";
 
@@ -15,14 +15,13 @@
     const { layout, filters } = filterStore;
     const dispatch = createEventDispatcher<{
         cancel: null;
-        update: FilterLayout;
+        save: FilterLayout;
     }>();
 
     setContext<BuiltFilterStore>("filterStore", filterStore);
     setContext<App>("initiative-tracker-modal-app", ownerApp);
 
     $: copied = copy($layout);
-    $: dispatch("update", copied);
 
     onDestroy(filters.subscribe(() => {
         if (copied) copied = [...copied];
@@ -59,9 +58,6 @@
             });
         });
     };
-    const cancel = (node: HTMLElement) => {
-        new ButtonComponent(node).setButtonText("Cancel").setCta();
-    };
 </script>
 
 <div use:reset />
@@ -73,10 +69,11 @@
             layout={copied}
             {block}
             inline={true}
-            on:update={() => dispatch("update", copied)}
+            on:update={() => copied = [...copied]}
         />
     {/each}
 {/key}
 <div class="cancel-button">
-    <div use:cancel on:click={() => dispatch("cancel")} />
+    <button type="button" on:click={() => dispatch("cancel")}>Cancel</button>
+    <button type="button" class="mod-cta" on:click={() => dispatch("save", copied)}>Save filters</button>
 </div>

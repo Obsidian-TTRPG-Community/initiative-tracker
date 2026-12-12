@@ -6,34 +6,32 @@ import EditFilter from "./EditFilter.svelte";
 import type { BuiltFilterStore, Filter, FilterLayout } from "./filter";
 
 export class FiltersModal extends Modal {
-    canceled: boolean = false;
-    reset = false;
-    layout: FilterLayout;
-    constructor(app: App, layout: FilterLayout, public filterStore: BuiltFilterStore) {
+    private ui: Filters;
+    constructor(app: App, private filterStore: BuiltFilterStore, private save: BuiltFilterStore["applyDraft"]) {
         super(app);
-        this.layout = copy(layout);
     }
     onOpen() {
         this.titleEl.setText("Edit Filters");
-        const ui = new Filters({
+        this.ui = new Filters({
             target: this.contentEl,
             props: {
                 filterStore: this.filterStore,
                 ownerApp: this.app
             }
         });
-        ui.$on("update", (evt: CustomEvent<FilterLayout>) => {
-            this.layout = copy(evt.detail);
-        });
-        ui.$on("cancel", () => {
-            this.canceled = true;
+        this.ui.$on("save", (evt: CustomEvent<FilterLayout>) => {
+            this.save(evt.detail, this.filterStore.filterMap);
             this.close();
         });
+        this.ui.$on("cancel", () => this.close());
+    }
+    onClose() {
+        this.ui?.$destroy();
     }
 }
 
 export class EditFilterModal extends Modal {
-    canceled = false;
+    canceled = true;
     filter: Filter;
     constructor(app: App, public original: Filter) {
         super(app);
@@ -51,6 +49,10 @@ export class EditFilterModal extends Modal {
 
         ui.$on("update", (evt: CustomEvent<Filter>) => {
             this.filter = evt.detail;
+        });
+        ui.$on("save", () => {
+            this.canceled = false;
+            this.close();
         });
         ui.$on("cancel", () => {
             this.canceled = true;
