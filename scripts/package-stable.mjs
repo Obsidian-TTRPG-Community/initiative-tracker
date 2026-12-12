@@ -9,7 +9,7 @@ if (manifest.id !== "initiative-tracker" || manifest.version.includes("-")) {
 const output = path.resolve("dist/stable", manifest.id);
 await mkdir(output, { recursive: true });
 const runtime = ["main.js", "styles.css"];
-const sourceFiles = ["manifest.json", "CHANGELOG.md", "README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"];
+const sourceFiles = ["manifest.json", "CHANGELOG.md", "README.md", "GUIDE.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"];
 const files = [...runtime, ...sourceFiles];
 const hashes = {};
 for (const file of files) {
