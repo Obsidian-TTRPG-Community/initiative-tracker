@@ -22,6 +22,7 @@ import { SyncedSettings } from "./settings/synced-settings";
 import { readPlayerNoteFields, unlinkPlayerNote } from "./settings/player-note";
 import type { BuilderState } from "./builder/builder.types";
 import { validateEncounterState, type InitiativeViewState } from "./tracker/view.types";
+import Logger from "./logger/logger";
 import type { HomebrewCreature } from "./types/creatures";
 import type { SRDMonster } from "./types/creatures";
 import InitiativeTrackerSettings from "./settings/settings";
@@ -566,6 +567,7 @@ export default class InitiativeTracker extends Plugin {
                 "initiative-tracker:save-state",
                 (state: InitiativeViewState) => {
                     this.data.state = state;
+                    this.loadedRoster = state;
                     this.saveSettingsWithNotice();
                 }
             )
@@ -609,6 +611,27 @@ export default class InitiativeTracker extends Plugin {
         this.saveSettings()
             .then(() => this.app.workspace.trigger("initiative-tracker:unloaded"))
             .catch((error: unknown) => this.reportFailure("Could not save Initiative Tracker on close.", error));
+    }
+
+    private loadedRoster?: InitiativeViewState;
+    // A deferred sidebar owns a leaf but has not mounted App.svelte. The public
+    // API also needs the saved roster synchronously, without opening a pane.
+    prepareTrackerAdd(): boolean {
+        const saved = this.data.state;
+        if (saved && this.loadedRoster === saved) return true;
+        if (!saved && this.view) return true;
+        if (!tracker.getLogger()) tracker.setLogger(new Logger(this));
+        if (saved) return this.restoreBattle(saved, false);
+        try {
+            tracker.new(this, {
+                creatures: this.getPlayersForParty(this.data.defaultParty).map(c => c.toJSON()),
+                state: false, round: 1, name: null, logFile: null, roll: false, rollHP: false
+            }, { useSavedRoster: true, persist: false });
+            return true;
+        } catch (error) {
+            this.reportFailure("Could not prepare the tracker. No creatures were added.", error);
+            return false;
+        }
     }
 
     async addTrackerView(): Promise<WorkspaceLeaf> {
@@ -829,9 +852,12 @@ export default class InitiativeTracker extends Plugin {
         }
         try {
             // A background restore keeps the saved HP even if rolling is enabled.
-            tracker.new(this, { ...state, rollHP: false }, { useSavedRoster: true, persist: false });
+            tracker.new(this, { ...state, roll: false, rollHP: false }, { useSavedRoster: true, persist: false });
+            this.loadedRoster = state;
+            return true;
         } catch (error) {
             this.reportFailure("Could not restore the battle. The current tracker was kept.", error);
+            return false;
         }
     }
     attachCombatantDetails(creature: Creature, target: HTMLElement, owner: Component = this) {

@@ -90,11 +90,7 @@
             await plugin.addTrackerView();
         }
         const creatures = expandEncounterCreatures(creatureMap);
-        for (const player of resolvePlayers()) {
-            if (!$tracker.find((creature) => creature.player && creature.name === player)) {
-                creatures.push(plugin.getPlayerByName(player));
-            }
-        }
+        for (const player of resolvePlayers()) creatures.push(plugin.getPlayerByName(player));
         tracker.add(plugin, rollHP, ...creatures);
     };
 

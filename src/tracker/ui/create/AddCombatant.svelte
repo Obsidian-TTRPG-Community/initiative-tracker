@@ -35,6 +35,7 @@
             (rollMode === 'manual' && (!String(initiative ?? '').trim() || !Number.isFinite(Number(initiative))))) {
             error = 'Enter a name, valid HP and initiative, and a quantity from 1 to 1,000 (players need a level).'; return;
         }
+        if (!plugin.prepareTrackerAdd()) return;
         const items: Creature[] = [];
         for (let i = 0; i < count; i++) {
             const item = new Creature({ ...source, id: undefined, name: name.trim(), hp: Number(hp), ac: Number.isFinite(Number(ac)) ? Number(ac) : ac,

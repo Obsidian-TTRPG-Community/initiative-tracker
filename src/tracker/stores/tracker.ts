@@ -838,7 +838,17 @@ function createTracker() {
             plugin: InitiativeTracker,
             roll: boolean = plugin.data.rollHP,
             ...items: Creature[]
-        ) =>
+        ) => {
+            if (!plugin.prepareTrackerAdd()) return;
+            const players = new Set(get(creatures).filter(c => c.player).map(playerIdentity));
+            items = items.filter(c => {
+                if (!c.player) return true;
+                const key = playerIdentity(c);
+                if (players.has(key)) return false;
+                players.add(key);
+                return true;
+            });
+            if (!items.length) return;
             updateAndSave((creatures) => {
                 if (plugin.canUseDiceRoller && roll) {
                     setCreatureHP(items, plugin);
@@ -868,7 +878,8 @@ function createTracker() {
                     "added to the combat."
                 );
                 return creatures;
-            }),
+            });
+        },
         addPrepared: (plugin: InitiativeTracker, rollHP: boolean, ...items: Creature[]) => updateAndSave((creatures) => {
             if (plugin.canUseDiceRoller && rollHP) setCreatureHP(items, plugin);
             items.forEach(c => { c.active = false; });
