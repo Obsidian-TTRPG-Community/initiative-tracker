@@ -8,6 +8,7 @@ export interface UpdateLogMessage {
     max: boolean;
     saved: boolean;
     automaticCondition?: { name: string; knockedUnconscious: boolean };
+    depletedHP?: number;
     ac: string;
     ac_add: boolean;
 }

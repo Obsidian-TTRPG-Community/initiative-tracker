@@ -128,7 +128,8 @@ export default class Logger {
             }
 
             await append("\n\n## Combat Log");
-            await append("\n### Round 1");
+            await append(`\n### Round ${param.round}`);
+            if (this.plugin.data.roundSummaries) this.logRoster(tracker.getOrderedCreatures());
             const first = tracker.getOrderedCreatures()[0];
             if (first) await append(`\n##### ${first.getName()}'s turn`);
         }
@@ -166,6 +167,15 @@ export default class Logger {
             -1
         )}`;
     }
+    logRoster(roster: Creature[]) {
+        if (!this.enabled || !this.file || !roster.length) return;
+        this.log(roster.map(c => {
+            const conditions = [...c.status].map(formatCondition).join(", ") || "no conditions";
+            const temp = c.temp ? ` (+${c.temp} temporary)` : "";
+            return `- ${c.getName()} · initiative ${c.initiative} · ${c.hp}/${c.current_max} HP${temp} · ${conditions}`.replace(/[\r\n]+/g, " ");
+        }).join("\n"));
+    }
+
     logUpdate(messages: UpdateLogMessage[]) {
         const toLog: string[] = [];
         for (const message of messages) {
@@ -180,6 +190,7 @@ export default class Logger {
                 } else if (message.hp < 0) {
                     const damage = message.max ? "max HP damage" : "damage";
                     perCreature.push(`${message.name} took ${-message.hp} ${damage}`);
+                    if (message.depletedHP !== undefined) perCreature.push(`and dropped to ${message.depletedHP} HP`);
                     if (message.automaticCondition) {
                         perCreature.push(message.automaticCondition.knockedUnconscious
                             ? "and was knocked unconscious"

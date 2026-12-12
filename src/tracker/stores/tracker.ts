@@ -156,6 +156,11 @@ function createTracker() {
         return sort;
     });
 
+    const logReinforcements = (items: Creature[]) => {
+        if (!_settings.roundSummaries || !_logger?.enabled || !items.length) return;
+        _logger.log(_logger.join(items.map(c => `${c.getName()} (initiative ${c.initiative})`)), "added to the combat.");
+    };
+
     const logNewInitiative = (creature: Creature) => {
         _logger?.log(
             `${creature.getName()} initiative changed to ${creature.initiative}`
@@ -329,6 +334,9 @@ function createTracker() {
                         knockedUnconscious: before[index].hp > 0 && condition.name === "Unconscious"
                     };
                 }
+            }
+            if (_settings.roundSummaries && before[index].hp > 0 && creature.hp <= 0) {
+                message.depletedHP = creature.hp;
             }
             return message;
         });
@@ -754,6 +762,7 @@ function createTracker() {
                             }
 
                             _logger?.log("###", `Round ${round}`);
+                            if (_settings.roundSummaries) _logger?.logRoster(current_order);
                         }
                         _logger?.log("#####", `${next.getName()}'s turn`);
                         next.active = true;
@@ -853,7 +862,8 @@ function createTracker() {
                 }
                 rollIntiative(plugin, toRoll);
                 setNumbers(creatures);
-                _logger?.log(
+                if (_settings.roundSummaries) logReinforcements(items);
+                else _logger?.log(
                     _logger?.join(items.map((c) => c.getName())),
                     "added to the combat."
                 );
@@ -864,6 +874,7 @@ function createTracker() {
             items.forEach(c => { c.active = false; });
             creatures.push(...items);
             setNumbers(creatures);
+            logReinforcements(items);
             return creatures;
         }),
         remove: (...items: Creature[]) =>

@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     additiveTemp: false,
     rpgSystem: "dnd5e",
     logging: false,
+    roundSummaries: false,
     logFolder: "/",
     resolveTies: RESOLVE_TIES.playerFirst,
     useLegacy: false,
