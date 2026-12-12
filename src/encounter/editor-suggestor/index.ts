@@ -56,6 +56,7 @@ export class EncounterSuggester extends EditorSuggest<string> {
                     "creatures",
                     "party",
                     "rollHP",
+                    "static",
                     "name"
                 ].filter((k) => !this.encounterKeys.has(k));
                 break;
@@ -169,9 +170,9 @@ export class EncounterSuggester extends EditorSuggest<string> {
         const line = editor.getLine(cursor.line);
         //don't suggest anything for name
         if (/^name/.test(line)) return null;
-        if (/^rollHP:/.test(line)) {
+        if (/^(?:rollHP|static):/.test(line)) {
             this._context = SuggestContext.RollHP;
-            const [, query] = line.match(/^rollHP:\s?(.*)$/);
+            const [, query] = line.match(/^(?:rollHP|static):\s?(.*)$/);
             if (query === "true" || query === "false") return null;
             return {
                 end: cursor,

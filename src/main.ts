@@ -78,6 +78,8 @@ export default class InitiativeTracker extends Plugin {
 
     getInitiativeValue(modifier: number | number[] = 0): number {
         const bonus = typeof modifier === "number" ? modifier : modifier.reduce((sum, part) => sum + part, 0);
+        const formula = this.data.initiative?.trim();
+        if (formula === "%mod%") return bonus;
         const defaultIfNoResult = Math.floor(Math.random() * 20) + 1 + bonus;
         if (!this.canUseDiceRoller) {
             return defaultIfNoResult;
@@ -91,6 +93,8 @@ export default class InitiativeTracker extends Plugin {
                 dice = dice.replaceAll(`%mod${i + 1}%`, `${modifier[i]}`);
             }
         }
+        // Dice Roller cannot evaluate a standalone negative literal after substitution.
+        if (/^[+-]?\d+(?:\.\d+)?$/.test(dice.trim()) && Number.isFinite(Number(dice))) return Number(dice);
         const roller = this.getRoller(dice);
         const initiative = roller?.rollSync() ?? defaultIfNoResult;
         if (isNaN(initiative)) return defaultIfNoResult;

@@ -987,7 +987,7 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
                     });
                     e.createEl("code", { text: "%mod%" });
                     e.createSpan({
-                        text: " for the modifier placeholder."
+                        text: " alone to use the modifier as the total without rolling."
                     });
                     if (!this.plugin.canUseDiceRoller) {
                         e.createEl("br");
@@ -996,7 +996,7 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
                             attr: {
                                 style: `color: var(--text-error);`
                             },
-                            text: "Requires the "
+                            text: "Other custom formulas require the "
                         });
                         e.createEl("a", {
                             text: "Dice Roller",
@@ -1007,21 +1007,20 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
                             attr: {
                                 style: `color: var(--text-error);`
                             },
-                            text: " plugin to modify."
+                            text: " plugin. Otherwise the tracker rolls 1d20 plus the modifier."
                         });
                     }
                 })
             )
             .addText((t) => {
-                if (!this.plugin.canUseDiceRoller) {
-                    t.setDisabled(true);
-                    this.plugin.data.initiative = "1d20 + %mod%";
-                }
                 t.setValue(this.plugin.data.initiative);
-                t.onChange((v) => {
-                    this.plugin.data.initiative = v;
-                });
-                t.inputEl.onblur = () => tracker.roll(this.plugin);
+                t.inputEl.onblur = () => {
+                    const formula = t.getValue().trim();
+                    if (formula === this.plugin.data.initiative) return;
+                    this.plugin.data.initiative = formula;
+                    this.plugin.saveSettingsWithNotice();
+                    tracker.roll(this.plugin);
+                };
             });
     }
 }

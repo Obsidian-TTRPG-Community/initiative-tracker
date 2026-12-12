@@ -214,11 +214,11 @@ export async function runEncounterPersistenceChecks(page, url, check) {
             cleared: keys()
         };
     });
-    const allKeys = ["players", "creatures", "party", "rollHP", "name"];
+    const allKeys = ["players", "creatures", "party", "rollHP", "static", "name"];
     assert.deepEqual(suggestions, {
         initial: allKeys,
-        partial: ["players"],
-        explicitPlayers: ["creatures", "party", "rollHP", "name"],
+        partial: ["players", "static"],
+        explicitPlayers: ["creatures", "party", "rollHP", "static", "name"],
         cleared: allKeys
     });
     check("encounter suggestions offer every key in an empty block and only missing keys in populated YAML");
@@ -474,4 +474,26 @@ export async function runEncounterPersistenceChecks(page, url, check) {
     });
     assert.deepEqual(indexed, {short:[[2,5],50,true], yaml:["Scout",[4,-1],50], legacy:[3,50], malformed:0, matches:[false,false,true]});
     check("encounter rows preserve indexed modifiers and compare complete modifier arrays");
+
+    const fixed = await page.evaluate(async () => {
+        const { parser, expandEncounterCreatures, plugin, Creature } = fixture;
+        const lookup = plugin.getCreatureFromBestiary;
+        try {
+            plugin.getCreatureFromBestiary = () => undefined;
+            const block = await parser.parse({static:true, creatures:[
+                {"2":"Rat"}, {"1":{creature:"Rat", initiative:0}},
+                {"1":{creature:"Rat", initiative:-3}}, "Scout, 10, 12, [2,-1]"
+            ]});
+            plugin.getCreatureFromBestiary = name => name === "Rat" ? {name, modifier:2} : undefined;
+            const rows = expandEncounterCreatures(block.creatures);
+            const mixed = parser.parseRawCreatures(["Rat", {1:{creature:"Rat", initiative:4}}], false);
+            return {
+                restored: rows.map(row => Creature.fromJSON(row.toJSON(), plugin)).map(c=>[c.static,c.initiative]),
+                unique: new Set(rows.map(row=>row.id)).size,
+                mixed: [...mixed.keys()].map(c=>c.static)
+            };
+        } finally { plugin.getCreatureFromBestiary = lookup; }
+    });
+    assert.deepEqual(fixed, {restored:[[true,12],[true,12],[true,0],[true,-3],[true,11]],unique:5,mixed:[false,true]});
+    check("fixed initiatives survive delayed indexing, copies and restore without freezing ordinary rows");
 }
