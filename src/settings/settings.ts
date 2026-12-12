@@ -1268,6 +1268,22 @@ export class ConfirmModal extends Modal {
         this.display();
     }
 }
+// Retain save-on-dismiss for existing users and make the save action discoverable.
+function addEditorActions(modal: Modal & { canceled: boolean }, name: () => string) {
+    const actions = modal.contentEl.createDiv("initiative-tracker-cancel");
+    new ButtonComponent(actions).setButtonText("Cancel").onClick(() => {
+        modal.canceled = true;
+        modal.close();
+    });
+    new ButtonComponent(actions).setButtonText("Save").setCta().onClick(() => {
+        if (!name()?.trim()) {
+            new Notice("Enter a name before saving.");
+            return;
+        }
+        modal.close();
+    });
+}
+
 class StatusModal extends Modal {
     status: Condition = { name: null, description: null, id: getId() };
     canceled = false;
@@ -1279,8 +1295,7 @@ class StatusModal extends Modal {
             this.editing = true;
             this.original = status.name;
             this.status = {
-                name: status.name,
-                description: status.description,
+                ...status,
                 id: status.id ?? getId()
             };
         }
@@ -1363,14 +1378,7 @@ class StatusModal extends Modal {
                 );
         }
 
-        new ButtonComponent(
-            this.contentEl.createDiv("initiative-tracker-cancel")
-        )
-            .setButtonText("Cancel")
-            .onClick(() => {
-                this.canceled = true;
-                this.close();
-            });
+        addEditorActions(this, () => this.status.name);
     }
 }
 
@@ -1467,14 +1475,7 @@ class PartyModal extends Modal {
         const playersDisplayEl = playersEl.createDiv("additional");
         this.displayPlayers(playersDisplayEl);
 
-        new ButtonComponent(
-            this.contentEl.createDiv("initiative-tracker-cancel")
-        )
-            .setButtonText("Cancel")
-            .onClick(() => {
-                this.canceled = true;
-                this.close();
-            });
+        addEditorActions(this, () => this.party.name);
     }
     displayPlayers(containerEl: HTMLDivElement) {
         containerEl.empty();
