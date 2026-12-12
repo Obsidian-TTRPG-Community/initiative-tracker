@@ -209,19 +209,19 @@
 
 <style>
     .deadly .difficulty-label {
-        color: red;
+        color: var(--color-red, red);
     }
     .hard .difficulty-label {
-        color: orange;
+        color: var(--color-orange, orange);
     }
     .medium .difficulty-label {
-        color: yellow;
+        color: var(--color-yellow, yellow);
     }
     .easy .difficulty-label {
-        color: green;
+        color: var(--color-green, green);
     }
     .trivial .difficulty-label {
-        color: #aaaaaa;
+        color: var(--text-muted, #aaaaaa);
     }
     .icons {
         display: flex;
