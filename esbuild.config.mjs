@@ -36,7 +36,7 @@ const parameters = {
     footer: { js: `/*\n${notices.trim()}\n*/` },
     entryPoints: ["src/main.ts", "src/styles.css"],
     bundle: true,
-    external: ["obsidian", "electron", ...builtinModules],
+    external: ["obsidian", "electron", "@codemirror/view", "@codemirror/language", ...builtinModules],
     format: "cjs",
     logLevel: "info",
     target: "es2020",

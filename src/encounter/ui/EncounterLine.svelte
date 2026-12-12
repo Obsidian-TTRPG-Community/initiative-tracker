@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ExtraButtonComponent } from "obsidian";
+    import { setIcon } from "obsidian";
 
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
@@ -37,7 +37,7 @@
     }
 
     const openButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);
+        setIcon(node, START_ENCOUNTER);
     };
     const open = () => {
         const creatures = expandEncounterCreatures(creatureMap);
@@ -54,7 +54,7 @@
     };
 
     const addButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("plus-with-circle");
+        setIcon(node, "plus-circle");
     };
 
     const add = async (evt: MouseEvent) => {
@@ -62,7 +62,11 @@
             await plugin.addTrackerView();
         }
         const creatures = expandEncounterCreatures(creatureMap);
-        tracker.add(plugin, rollHP, ...creatures);
+        try {
+            await tracker.add(plugin, rollHP, ...creatures);
+        } catch (error) {
+            plugin.reportFailure("Could not add these creatures to the tracker.", error);
+        }
     };
 
     const rollerEl = (node: HTMLElement, creature: Creature) => {
@@ -128,16 +132,16 @@
         {/if}
     </span>
     <span class="icons">
-        <span
+        <button type="button" class="clickable-icon"
             use:openButton
             on:click|stopPropagation={open}
             aria-label="Begin Encounter"
-        />
-        <span
+        ></button>
+        <button type="button" class="clickable-icon"
             use:addButton
             on:click|stopPropagation={add}
             aria-label="Add to Encounter"
-        />
+        ></button>
     </span>
 </span>
 
@@ -146,13 +150,18 @@
         cursor: pointer;
     }
     .encounter-line {
-        display: flex;
-        gap: 1rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4em;
+        vertical-align: middle;
     }
     .icons {
         display: flex;
     }
-    .icons > span :global(.clickable-icon) {
-        margin-right: 0;
+    .icons button.clickable-icon {
+        height: auto;
+        background: transparent;
+        box-shadow: none;
+        padding: 0.2em;
     }
 </style>
