@@ -74,6 +74,7 @@ export class Creature {
     note: string;
     enabled: boolean = true;
     hidden: boolean = false;
+    revealedAC = false;
     max: number;
     current_max: number;
     level: number | string;
@@ -285,6 +286,7 @@ export class Creature {
             cr: this.cr,
             ac: this.ac,
             currentAC: this.current_ac,
+            revealedAC: this.revealedAC || undefined,
             note: this.note,
             path: this.path,
             id: this.id,
@@ -324,6 +326,7 @@ export class Creature {
         creature.current_max = state.currentMaxHP ?? creature.max;
         creature.hp = state.currentHP ?? creature.current_max;
         creature.current_ac = state.currentAC ?? creature.ac;
+        creature.revealedAC = state.revealedAC === true;
         creature.manualOrder = state.manualOrder;
         for (const name of state.status ?? []) {
             const existing: Condition = plugin.data?.statuses?.find(condition => condition.name === name) ??

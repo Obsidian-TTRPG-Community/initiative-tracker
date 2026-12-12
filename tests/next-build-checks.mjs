@@ -259,6 +259,65 @@ export async function runNextBuildChecks(page, url, out, check) {
     await page.evaluate(()=>{fixture.plugin.data.showPlayerViewColours=false;fixture.tracker.setData(fixture.plugin.data);});assert.equal(await player.locator('.mini-colour').count(),0);
     check('player-view colours are read-only, respect hidden creatures and have an independent visibility setting');
 
+    await page.evaluate(() => {
+        const { first, second, plugin, tracker, Creature } = fixture;
+        second.hidden = false;
+        const hero = new Creature({name:'Hero', hp:21, ac:19, player:true});
+        const hidden = new Creature({name:'Goblin', hp:30, ac:11, hidden:true});
+        const ally = new Creature({name:'Goblin', hp:30, ac:10, friendly:true});
+        tracker.set([first, second, hero, hidden, ally]);
+        plugin.data.diplayPlayerHPValues = false;
+        tracker.setData(plugin.data);
+        tracker.setState(false);
+    });
+    const heroHP = player.locator('tbody tr').filter({hasText:'Hero'}).locator('td').nth(2);
+    assert.equal(await heroHP.innerText(),'Healthy');
+    for (const [mode, outside, full, wounded] of [
+        ['outsideCombat',true,false,false], ['whenFull',false,true,false],
+        ['outsideCombatOrFull',true,true,false], ['never',false,false,false]
+    ]) {
+        for (const [combat,hp,expected] of [[false,15,outside],[true,21,full],[true,15,wounded]]) {
+            await page.evaluate(({mode,combat,hp})=>{
+                const {tracker,plugin}=fixture;
+                plugin.data.playerHPException=mode;
+                tracker.setData(plugin.data);
+                tracker.setState(combat);
+                tracker.getOrderedCreatures().find(c=>c.player).hp=hp;
+                tracker.update();
+            },{mode,combat,hp});
+            assert.equal((await heroHP.innerText()).includes('/21'), expected, mode);
+        }
+    }
+    check('Player View honours legacy privacy and all conditional HP modes across combat transitions');
+    const visibility = await page.evaluate(() => {
+        const {tracker,first,second,plugin}=fixture;
+        const damage=()=>tracker.updateCreatures({creature:first,change:{hp:-2}});
+        damage();
+        const off=first.revealedAC;
+        plugin.data.playerViewAC='individual';
+        tracker.setData(plugin.data);
+        first.temp=3;
+        damage();
+        const absorbed=first.revealedAC;
+        damage();
+        const individual=[first.revealedAC,second.revealedAC];
+        tracker.setACVisibility(first,false);
+        const manual=first.revealedAC;
+        plugin.data.playerViewAC='sameName';
+        tracker.setData(plugin.data);
+        damage();
+        const shared=tracker.getEncounterState().creatures.filter(c=>c.revealedAC).map(c=>c.id);
+        return {off, absorbed, individual, manual, shared:shared.sort(), expected:[first.id,second.id].sort()};
+    });
+    assert.deepEqual(visibility.individual,[true,false]);
+    assert.deepEqual([visibility.off,visibility.absorbed,visibility.manual],[false,false,false]);
+    assert.deepEqual(visibility.shared,visibility.expected);
+    assert.equal(await player.locator('th').count(),5);
+    assert.equal(await player.locator('tbody tr td:nth-child(4)').allInnerTexts().then(xs=>xs.filter(Boolean).length),2);
+    await page.evaluate(()=>fixture.tracker.reset());
+    assert.equal(await player.locator('th').count(),4);
+    check('enemy AC respects opt-in, absorbed damage, visibility, friendly rows, manual hide and reset');
+
     await page.evaluate(()=>fixture.tracker.openEffect(fixture.first));
     const handle=panel.getByRole('button',{name:'Move effect panel',exact:true});const before=await panel.boundingBox();await handle.focus();await handle.press('ArrowLeft');
     const after=await panel.boundingBox();assert.equal(Math.round(after.x),Math.round(before.x-20));

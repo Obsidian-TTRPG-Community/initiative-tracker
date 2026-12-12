@@ -7,6 +7,7 @@ export interface CreatureState extends HomebrewCreature {
     currentHP: number;
     tempHP: number;
     currentAC: number | string;
+    revealedAC?: boolean;
     initiative: number;
     manualOrder?: number;
     number?: number;

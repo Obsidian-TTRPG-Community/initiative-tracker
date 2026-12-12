@@ -44,6 +44,8 @@ export interface InitiativeTrackerData {
     resolveTies: string;
     useLegacy: boolean;
     diplayPlayerHPValues: boolean;
+    playerHPException?: "never" | "outsideCombat" | "whenFull" | "outsideCombatOrFull";
+    playerViewAC?: "off" | "individual" | "sameName";
     rollHP: boolean;
     builder: BuilderState;
     descending: boolean;

@@ -1,11 +1,10 @@
 <script lang="ts">
     import { setIcon } from "obsidian";
     import { fade } from "svelte/transition";
-    import { SyncLoader } from "svelte-loading-spinners";
 
     import { AC, FRIENDLY, HP, INITIATIVE } from "src/utils";
     import type { Creature } from "src/utils/creature";
-    import { createEventDispatcher } from "svelte";
+    import type { InitiativeTrackerData } from "src/settings/settings.types";
 
     import { tracker } from "../stores/tracker";
     import { formatCondition } from "src/utils/conditions";
@@ -22,12 +21,21 @@
     };
 
     const getHpStatus = (hp: number, max: number) => {
-        if (!hp) return "";
+        if (!max || hp == null) return "";
         if (hp <= 0) return "Defeated";
         if (hp < max / 2) return "Bloodied";
         if (hp < max) return "Hurt";
         return "Healthy";
     };
+
+    function showHP(c: Creature, settings: InitiativeTrackerData, combat: boolean) {
+        if (!c.player) return false;
+        if (settings.diplayPlayerHPValues === true) return true;
+        const mode = settings.playerHPException;
+        const full = c.current_max > 0 && c.hp >= c.current_max;
+        return (!combat && (mode === "outsideCombat" || mode === "outsideCombatOrFull")) ||
+            (full && (mode === "whenFull" || mode === "outsideCombatOrFull"));
+    }
 
     const amIActive = (creature: Creature) => {
         if (creature.hidden) return false;
@@ -43,6 +51,8 @@
     };
 
     $: activeAndVisible = $ordered.filter((c) => c.enabled && !c.hidden);
+    $: showAC = ($data.playerViewAC === "individual" || $data.playerViewAC === "sameName")
+        && activeAndVisible.some(c => !c.player && !c.friendly && c.revealedAC && c.current_ac != null);
 
     const name = (creature: Creature) => creature.getName();
     const friendIcon = (node: HTMLElement) => {
@@ -55,6 +65,7 @@
         <th style="width:5%"><strong use:iniIcon /></th>
         <th class="left" style="width:30%"><strong>Name</strong></th>
         <th style="width:15%" class="center"><strong use:hpIcon /></th>
+        {#if showAC}<th class="center" style="width:12%"><strong aria-label="AC" use:acIcon /></th>{/if}
         <th><strong> Statuses </strong></th>
     </thead>
     <tbody>
@@ -76,14 +87,17 @@
                 </td>
                 <td
                     class:center={true}
-                    class={getHpStatus(creature.hp, creature.max).toLowerCase()}
+                    class={getHpStatus(creature.hp, creature.current_max).toLowerCase()}
                 >
-                    {#if creature.player && $data.diplayPlayerHPValues}
+                    {#if showHP(creature, $data, $state)}
                         <div class="center">{@html creature.hpDisplay}</div>
                     {:else}
-                        <span>{getHpStatus(creature.hp, creature.max)}</span>
+                        <span>{getHpStatus(creature.hp, creature.current_max)}</span>
                     {/if}
                 </td>
+                {#if showAC}
+                    <td class="center">{#if creature.revealedAC && !creature.player && !creature.friendly}{creature.current_ac ?? ""}{/if}</td>
+                {/if}
                 <td class="center">
                     {[...creature.status].map(formatCondition).join(", ")}
                 </td>
@@ -116,11 +130,9 @@
     .left {
         text-align: left;
     }
-    .name, .name > :global(svg) {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-    }
+    td, th { overflow-wrap: anywhere; }
+    .name > .contains-icon { display: inline-flex; vertical-align: middle; }
+    .name > span, .name > .contains-icon { margin-inline-end: 0.35em; }
     .center {
         text-align: center;
     }
