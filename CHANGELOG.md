@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [13.2.0](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.1.1...13.2.0) (2026-12-12)
+
+
+### Features
+
+* add conditional party HP and opt-in enemy AC to Player View ([55647cd](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/55647cde5a72342f23b97c33234f370c0989b9ec))
+* add opt-in PF2e bestiary fields, linked filter choices and explicit layout saves ([21d9bb9](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/21d9bb9344e6365a5a576226b59c45280cd5cc28))
+* let users keep the tracker closed on startup ([bf564a3](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/bf564a3101b9e0c32524fe89861ec886691e21b6))
+* optionally log round summaries, reinforcements and HP depletion ([9548ddf](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/9548ddf6c8674ee2a138a0f8e5ac37bb76b3ce18))
+* render inline encounters in Live Preview and keep Dataview actions interactive ([a50a8b2](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/a50a8b2cba385eac7c638bb8a89c6a91742271b4))
+
+
+### Bug Fixes
+
+* follow linked player renames in parties, suggestions and active combat ([80d7451](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/80d7451fbffb4adf0ff1ccf6fd39707deff1d2ce))
+* honour fixed initiative in encounter notes and use signed modifiers without rolling ([8611dea](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/8611deaf8054a2096e36de9d2e4d28088de85fd4))
+* honour the saved HP roll preference in tracker Add ([#378](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues/378)) ([3ef8376](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/3ef83767313991ca65a658e4a9c2f00468b7d840))
+* include registered PCs when notes omit players and no parties exist ([430038f](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/430038f1c81fe76227b0d298d5b043b4ac636432))
+* keep party members on statblock starts before the tracker pane loads ([fa8507e](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/fa8507e0c1da19bb74c10f95e2f915926aba2b4c))
+* preserve encounter HP in statblocks and respect theme difficulty colours ([21ef143](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/21ef143ddb89014d622fa34c6fa054beecd36790))
+* preserve existing multi-field filter priority across mixed layouts ([c964088](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/c964088e8be0fde99a6ffd51caffe441441ce184))
+* queue reinforcement logs while a saved battle log opens ([b266882](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/b2668820be7c3512ca200680bb9e1510208be0a2))
+* recover the previous running battle separately from named saves ([492f51c](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/492f51c96731c0c132f359194d6603a37c39906d))
+* restore a deferred battle before adding reinforcements ([62f963f](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/62f963f634f947cea91fa13e4677bc12bf1fe65a))
+* retain persistent restoreBattle default for existing callers ([118739f](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/118739f12bbdec783d97e2fb4106aaa5b2e6ffda))
+* reuse deferred combatant panes and anchor actions to the row button ([f1bf77b](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/f1bf77be213c09b364c717fcb86c12cc0de9c416))
+* show Save for parties and statuses and retain condition settings on edit ([cf0a3d2](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/cf0a3d2de202a569a76dcf309e706c51a71e6f55))
+
 ## [13.1.1](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.1.0...13.1.1) (2026-12-09)
 
 

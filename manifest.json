@@ -1,7 +1,7 @@
 {
     "id": "initiative-tracker",
     "name": "Initiative Tracker",
-    "version": "13.1.1",
+    "version": "13.2.0",
     "minAppVersion": "1.7.4",
     "author": "Jeremy Valentine",
     "description": "Run tabletop combat and build encounters with party management, touch-friendly controls, and Mini Colour Indicators.",
