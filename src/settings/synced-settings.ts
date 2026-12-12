@@ -1,4 +1,5 @@
 import type { InitiativeTrackerData } from "./settings.types";
+import { validateEncounterState, type InitiativeViewState } from "../tracker/view.types";
 
 function equal(left: unknown, right: unknown): boolean {
     return left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -21,6 +22,21 @@ export class SyncedSettings {
         write: (data: InitiativeTrackerData) => Promise<void>;
     }) {
         this.baseline = snapshot(initial);
+    }
+
+    async checkpointBattle(battle: InitiativeViewState, current: () => InitiativeViewState | null) {
+        if (!battle.state) return;
+        const previousBattle = structuredClone(battle);
+        validateEncounterState(previousBattle);
+        const assertUnchanged = () => {
+            if (!equal(current(), previousBattle)) throw new Error("Battle changed while saving");
+        };
+        await this.reconcile(true, () => {
+            assertUnchanged();
+            return { previousBattle };
+        });
+        // Damage or turn changes during disk I/O must not be lost on switch.
+        assertUnchanged();
     }
 
     reconcile(save: boolean, stage?: StageChange): Promise<void> {

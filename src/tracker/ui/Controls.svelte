@@ -47,7 +47,7 @@
         menu.addItem((item) => {
             item.setIcon(NEW)
                 .setTitle("New Encounter")
-                .onClick(() => tracker.new(plugin));
+                .onClick(() => { void plugin.switchBattle(); });
         });
         menu.addItem((item) => {
             item.setIcon(REDO)

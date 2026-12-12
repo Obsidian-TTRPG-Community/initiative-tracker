@@ -31,6 +31,7 @@ export interface InitiativeTrackerData {
     monsterMarker: string;
     state: InitiativeViewState;
     encounters: { [key: string]: InitiativeViewState };
+    previousBattle?: InitiativeViewState | null;
     condense: boolean;
     clamp: boolean;
     hpOverflow: string;
