@@ -272,6 +272,7 @@ export async function runNextBuildChecks(page, url, out, check) {
         await form.getByLabel('Combatant type',{exact:true}).selectOption(role);
         if(role==='player'){await form.getByLabel('Search saved players',{exact:true}).fill('Aria');await form.getByRole('button',{name:'Aria',exact:true}).click();}
         else {await form.getByLabel('Search bestiary',{exact:true}).fill('Ogre');await form.getByRole('button',{name:'Ogre',exact:true}).click();}
+        if(role==='ally') await form.getByLabel('Initiative method').selectOption('manual');
         await form.getByLabel('Initiative',{exact:true}).fill('0');await form.getByRole('button',{name:'Add to encounter',exact:true}).click();
         assert.equal(await form.count(),0);
     }

@@ -234,6 +234,7 @@ export async function runCommunityChecks(page, browser, url, out, check) {
     await add.getByLabel('Name',{exact:true}).fill('Tablet recruit');
     await enterNumber(touch,add,'HP',['8']);
     await enterNumber(touch,add,'Quantity',['2']);
+    await add.getByLabel('Initiative method').selectOption('manual');
     await enterNumber(touch,add,'Initiative',['0']);
     await add.getByRole('button',{name:'Add to encounter',exact:true}).tap();
     assert.deepEqual(await touch.evaluate(()=>fixture.get(fixture.tracker).filter(c=>c.name==='Tablet recruit').map(c=>[c.hp,c.initiative])),[[8,0],[8,0]]);
