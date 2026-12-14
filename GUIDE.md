@@ -189,6 +189,8 @@ In **Settings → Initiative Tracker → Encounters**, you can enable **Add Side
 
 ## Run combat
 
+In **Settings → Initiative Tracker → Battle → Initiative when adding enemies and allies**, choose how **Add** starts. Enemies and allies default to **Roll initiative**. Players always start with **Enter manually**. Changing the method in the form applies only to that Add. A manual total of zero is valid. **Keep initiative fixed when rerolling** controls later rerolls independently.
+
 For an impromptu fight, use **Open tracker → Add**. Choose a combatant type, fill in the stats and select **Enter manually** or **Roll initiative**. Choose **Add to encounter**. New arrivals can roll without rerolling the existing roster. Adding a player here is just for this fight. Use [Players](#players-and-parties) to keep them for future games.
 
 Use **Set player initiative** for results called out at the table, then **Apply initiative** and **Start combat**. Use **Next turn** to advance or **Previous turn** to step back. From the command palette, **Toggle Encounter**, **Next Combatant** and **Previous Combatant** control the fight. You can assign hotkeys to these commands in Obsidian. **More tracker actions** lets you change the sort direction, copy the initiative order or start a **New Encounter** with the current players. Turn on **Display Beginner Tips** in the plugin settings for reminders.

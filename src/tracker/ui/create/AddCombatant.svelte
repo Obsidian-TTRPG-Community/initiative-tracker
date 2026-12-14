@@ -10,7 +10,9 @@
     setContext('plugin', plugin);
     const dispatch = createEventDispatcher();
     let role = 'enemy', query = '', name = '', hp = '1', ac = '10', modifier = '0', level = '1', quantity = '1', initiative = '';
-    let source: any = {}, rollMode = 'manual', hidden = false, fixed = false, error = '';
+    const npcDefault = plugin.data.addInitiativeMode ?? 'roll';
+    let rollMode = npcDefault;
+    let source: any = {}, hidden = false, fixed = false, error = '';
     // A form override lasts for this Add only. Explicit HP wins over the default.
     let rollHP = plugin.data.rollHP ?? false;
     let manualHP = false;
@@ -22,7 +24,15 @@
         source = { ...item }; name = creature.name; hp = String(creature.max ?? 1); ac = String(creature.ac ?? 10);
         modifier = JSON.stringify(creature.modifier ?? 0); level = String(creature.level ?? 1); query = '';
     }
-    function changeRole() { source = {}; query = ''; name = ''; hp = '1'; ac = '10'; modifier = '0'; level = '1'; quantity = '1'; initiative = ''; }
+    function changeRole(next: string) {
+        // Enemies and allies share the same one-off choice and manual total.
+        if ((role === 'player') !== (next === 'player')) {
+            rollMode = next === 'player' ? 'manual' : npcDefault;
+            initiative = '';
+        }
+        role = next;
+        source = {}; query = ''; name = ''; hp = '1'; ac = '10'; modifier = '0'; level = '1'; quantity = '1';
+    }
     function add() {
         error = '';
         let mod: number | number[];
@@ -55,7 +65,7 @@
 <form class="coz-add-combatant" on:submit|preventDefault={add}>
     <h3>Add to this encounter</h3>
     <p>Existing turns and initiatives stay in place. This does not change your saved party.</p>
-    <label>Combatant type<select aria-label="Combatant type" bind:value={role} on:change={changeRole}><option value="enemy">Enemy</option><option value="ally">Ally</option><option value="player">Player</option></select></label>
+    <label>Combatant type<select aria-label="Combatant type" value={role} on:change={event => changeRole(event.currentTarget.value)}><option value="enemy">Enemy</option><option value="ally">Ally</option><option value="player">Player</option></select></label>
     <label>{role === 'player' ? 'Search saved players' : 'Search bestiary'}<input type="search" bind:value={query} placeholder="Search, or enter details below" /></label>
     {#if query.trim()}<div class="search-results">{#each matches as item}<button type="button" on:click={() => choose(item)}>{item.name}</button>{:else}<small>No matches. Enter a name and stats below.</small>{/each}</div>{/if}
     <label>Name<input bind:value={name} required /></label>

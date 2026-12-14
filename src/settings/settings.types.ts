@@ -48,6 +48,7 @@ export interface InitiativeTrackerData {
     diplayPlayerHPValues: boolean;
     playerHPException?: "never" | "outsideCombat" | "whenFull" | "outsideCombatOrFull";
     playerViewAC?: "off" | "individual" | "sameName";
+    addInitiativeMode?: "roll" | "manual";
     rollHP: boolean;
     builder: BuilderState;
     descending: boolean;

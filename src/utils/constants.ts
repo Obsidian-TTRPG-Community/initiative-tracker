@@ -80,6 +80,7 @@ export const DEFAULT_SETTINGS: InitiativeTrackerData = {
     diplayPlayerHPValues: true,
     playerHPException: "never",
     playerViewAC: "off",
+    addInitiativeMode: "roll",
     rollHP: false,
     descending: true,
     dragEnabled: false,

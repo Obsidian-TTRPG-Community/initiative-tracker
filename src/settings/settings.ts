@@ -254,6 +254,17 @@ export default class InitiativeTrackerSettings extends PluginSettingTab {
                 });
             });
         new Setting(additionalContainer)
+            .setName("Initiative when adding enemies and allies")
+            .setDesc("Choose the default for Add in the tracker. Players start with manual entry. You can override either choice for a single addition.")
+            .addDropdown(d => {
+                d.addOptions({ roll: "Roll initiative", manual: "Enter manually" });
+                d.setValue(this.plugin.data.addInitiativeMode ?? "roll");
+                d.onChange(value => {
+                    this.plugin.data.addInitiativeMode = value === "manual" ? "manual" : "roll";
+                    this.plugin.saveSettingsWithNotice();
+                });
+            });
+        new Setting(additionalContainer)
             .setName("Roll HP for Creatures")
             .setDesc(
                 createFragment((e) => {

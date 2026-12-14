@@ -28,6 +28,7 @@ export async function runAddHpChecks(page, url, check) {
         if(name==="Player") await form.getByLabel("Combatant type").selectOption("player");
         await form.locator("input[type=search]").fill("Ogr");
         await form.getByRole("button",{name:"Ogre",exact:true}).click();
+        await form.getByLabel("Initiative method").selectOption("manual");
         await form.getByLabel("Initiative",{exact:true}).fill("12");
         if(count>1) await form.getByLabel("Quantity",{exact:true}).fill(String(count));
         await form.locator("summary").click();
