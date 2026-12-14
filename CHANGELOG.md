@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [13.2.1](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.2.0...13.2.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* honour the vault initiative preference when adding enemies and allies ([#382](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues/382)) ([01e1a2c](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/01e1a2c2a1c1ce0140e14a3a8d3b1e83ff984487))
+
 ## [13.2.0](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.1.1...13.2.0) (2026-12-12)
 
 
