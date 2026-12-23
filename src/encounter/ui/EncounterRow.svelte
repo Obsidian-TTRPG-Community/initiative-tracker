@@ -117,10 +117,10 @@
     const label = (creature: Creature) => {
         if (!creature) return;
         let label = [];
-        if (creature.hp) {
+        if (creature.hasHP) {
             label.push(`HP: ${creature.hp}`);
         }
-        if (creature.ac) {
+        if (creature.ac != null && creature.ac !== "") {
             label.push(`AC: ${creature.ac}`);
         }
         if (creature.modifier) {

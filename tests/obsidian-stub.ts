@@ -114,3 +114,4 @@ export class TextComponent {
     onChange(callback: (value: string) => void) { this.inputEl.oninput = () => callback(this.inputEl.value); return this; }
     setValue(value: string) { this.inputEl.value = value; return this; }
 }
+export const normalizePath = (path: string) => path;

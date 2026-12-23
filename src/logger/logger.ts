@@ -100,7 +100,7 @@ export default class Logger {
                     "|",
                     player.initiative.toString(),
                     "|",
-                    player.hp ? `${player.hp}/${player.max}` : "-",
+                    player.hasHP ? `${player.hp}/${player.current_max}` : "-",
                     "|",
                     [
                         ...(player.status.size
@@ -124,7 +124,7 @@ export default class Logger {
                     "|",
                     creature.initiative.toString(),
                     "|",
-                    creature.hp ? `${creature.hp}/${creature.max}` : "-",
+                    creature.hasHP ? `${creature.hp}/${creature.current_max}` : "-",
                     "|",
                     [
                         ...(creature.status.size
@@ -140,7 +140,8 @@ export default class Logger {
             await append("\n\n## Combat Log");
             await append(`\n### Round ${param.round}`);
             if (this.plugin.data.roundSummaries) this.logRoster(tracker.getOrderedCreatures());
-            const first = tracker.getOrderedCreatures()[0];
+            const order = tracker.getOrderedCreatures();
+            const first = order.find(row => row.enabled && row.active) ?? order.find(row => row.enabled);
             if (first) await append(`\n##### ${first.getName()}'s turn`);
         }
     }
@@ -188,7 +189,8 @@ export default class Logger {
         this.log(roster.map(c => {
             const conditions = [...c.status].map(formatCondition).join(", ") || "no conditions";
             const temp = c.temp ? ` (+${c.temp} temporary)` : "";
-            return `- ${c.getName()} · initiative ${c.initiative} · ${c.hp}/${c.current_max} HP${temp} · ${conditions}`.replace(/[\r\n]+/g, " ");
+            const hp = c.hasHP ? `${c.hp}/${c.current_max}` : "-";
+            return `- ${c.getName()} · initiative ${c.initiative} · ${hp} HP${temp} · ${conditions}`.replace(/[\r\n]+/g, " ");
         }).join("\n"));
     }
 
@@ -199,9 +201,7 @@ export default class Logger {
             if (message.hp) {
                 if (message.temp) {
                     perCreature.push(
-                        `${message.name} gained ${(
-                            -1 * message.hp
-                        ).toString()} temporary HP`
+                        `${message.name} ${message.hp > 0 ? "gained" : "lost"} ${Math.abs(message.hp)} temporary HP`
                     );
                 } else if (message.hp < 0) {
                     const damage = message.max ? "max HP damage" : "damage";
@@ -283,8 +283,8 @@ export default class Logger {
                 }
                 perCreature.push(`relieved of ${status.join(" and ")} status`);
             }
-            toLog.push(perCreature.join(" "));
+            if (perCreature.length) toLog.push(perCreature.join(" "));
         }
-        this.log(`${toLog.join(". ")}.`);
+        if (toLog.length) this.log(`${toLog.join(". ")}.`);
     }
 }

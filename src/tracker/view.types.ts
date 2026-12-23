@@ -18,6 +18,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Repair only the legacy Previous-at-round-one bug, without editing the source save. */
+export function recoverBattle(state: InitiativeViewState): InitiativeViewState {
+    if (state?.round !== 0 || !Array.isArray(state.creatures)) return state;
+    // Pausing a damaged battle leaves its active turn in place.
+    if (state.state !== true && !(state.state === false && state.creatures.some(row => row?.active === true))) return state;
+    const recovered = { ...state, round: 1 };
+    validateEncounterState(recovered);
+    return recovered;
+}
+
 /** Accept older snapshots with omitted optional fields. Refuse broken rows before replacing a battle. */
 export function validateEncounterState(state: unknown): asserts state is InitiativeViewState {
     if (!isRecord(state) || !Array.isArray(state.creatures) ||

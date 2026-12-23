@@ -141,7 +141,7 @@
                     data-hp={creature.hp}
                     data-hp-max={creature.current_max}
                     data-hp-percent={Math.round(
-                        ((creature.hp ?? 0) / creature.max) * 100
+                        creature.max ? ((creature.hp ?? 0) / creature.max) * 100 : 0
                     )}
                     on:click={(e) => {
                         dispatch("open-combatant", { creature, newLeaf: e.ctrlKey || e.metaKey });

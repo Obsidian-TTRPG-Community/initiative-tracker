@@ -21,7 +21,7 @@ import type { InitiativeTrackerData } from "./settings/settings.types";
 import { SyncedSettings } from "./settings/synced-settings";
 import { readPlayerNoteFields, unlinkPlayerNote } from "./settings/player-note";
 import type { BuilderState } from "./builder/builder.types";
-import { validateEncounterState, type InitiativeViewState } from "./tracker/view.types";
+import { recoverBattle, validateEncounterState, type InitiativeViewState } from "./tracker/view.types";
 import Logger from "./logger/logger";
 import type { HomebrewCreature } from "./types/creatures";
 import type { SRDMonster } from "./types/creatures";
@@ -450,9 +450,19 @@ export default class InitiativeTracker extends Plugin {
                     );
                     if (!players.length) return;
                     for (const player of players) {
-                        player.path = file.path;
-                        player.note = file.basename;
+                        const link = { path: file.path, note: file.basename };
+                        Object.assign(player, link);
+                        const stored = this.playerCreatures.get(player.name);
+                        if (stored) Object.assign(stored, link);
+                        // A restored turn can still carry the path from an earlier move.
+                        const active = [...tracker.getOrderedCreatures(), ...(this.data.state?.creatures ?? [])];
+                        for (const row of active) {
+                            if (row.player && !row.builderPlaceholder && row.name === player.name) {
+                                Object.assign(row, link);
+                            }
+                        }
                     }
+                    this.saveSettingsWithNotice();
                 })
             );
             this.registerEvent(
@@ -513,12 +523,13 @@ export default class InitiativeTracker extends Plugin {
             name: "Toggle Encounter",
             checkCallback: (checking) => {
                 const view = this.view;
-                if (view) {
+                if (view && (tracker.getState() || tracker.canNavigate())) {
                     if (!checking) {
                         tracker.toggleState();
                     }
                     return true;
                 }
+                return false;
             }
         });
 
@@ -527,12 +538,13 @@ export default class InitiativeTracker extends Plugin {
             name: "Next Combatant",
             checkCallback: (checking) => {
                 const view = this.view;
-                if (view && tracker.getState()) {
+                if (view && tracker.getState() && tracker.canNavigate()) {
                     if (!checking) {
                         tracker.goToNext();
                     }
                     return true;
                 }
+                return false;
             }
         });
 
@@ -541,12 +553,13 @@ export default class InitiativeTracker extends Plugin {
             name: "Previous Combatant",
             checkCallback: (checking) => {
                 const view = this.view;
-                if (view && tracker.getState()) {
+                if (view && tracker.getState() && tracker.canNavigate()) {
                     if (!checking) {
                         tracker.goToPrevious();
                     }
                     return true;
                 }
+                return false;
             }
         });
 
@@ -823,6 +836,7 @@ export default class InitiativeTracker extends Plugin {
         if (this.switchingBattle) return false;
         this.switchingBattle = true;
         try {
+            if (state !== undefined) state = recoverBattle(state);
             if (state !== undefined || useSavedRoster) validateEncounterState(state);
             const current = () => this.view ? tracker.getEncounterState() : this.data.state;
             const battle = current();

@@ -154,7 +154,7 @@
         class:dirty-ac={creature.current_ac != creature.ac}
         aria-label={creature.current_ac != creature.ac ? `${creature.ac}` : ""}
     >
-        {creature.current_ac ? creature.current_ac : DEFAULT_UNDEFINED}
+        {creature.current_ac ?? DEFAULT_UNDEFINED}
     </div>
 </td>
 

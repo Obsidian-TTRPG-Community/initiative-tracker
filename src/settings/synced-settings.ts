@@ -1,5 +1,5 @@
 import type { InitiativeTrackerData } from "./settings.types";
-import { validateEncounterState, type InitiativeViewState } from "../tracker/view.types";
+import { recoverBattle, validateEncounterState, type InitiativeViewState } from "../tracker/view.types";
 
 function equal(left: unknown, right: unknown): boolean {
     return left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -26,10 +26,11 @@ export class SyncedSettings {
 
     async checkpointBattle(battle: InitiativeViewState, current: () => InitiativeViewState | null) {
         if (!battle.state) return;
-        const previousBattle = structuredClone(battle);
+        const original = structuredClone(battle);
+        const previousBattle = recoverBattle(original);
         validateEncounterState(previousBattle);
         const assertUnchanged = () => {
-            if (!equal(current(), previousBattle)) throw new Error("Battle changed while saving");
+            if (!equal(current(), original)) throw new Error("Battle changed while saving");
         };
         await this.reconcile(true, () => {
             assertUnchanged();

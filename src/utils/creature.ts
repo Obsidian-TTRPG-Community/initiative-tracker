@@ -50,14 +50,15 @@ function readCreatureModifier(value: unknown): number | number[] | undefined {
     if (typeof value === "string" && !isNaN(Number(value))) return Number(value);
 }
 
-function readCreatureHP(value: unknown): number {
+function readCreatureHP(value: unknown): number | undefined {
     if (typeof value === "string") {
         const text = value.trim();
+        if (!text) return;
         // Fantasy Statblocks also accepts an average followed by its hit dice in parentheses.
         const average = /^(\d+(?:\.\d+)?)\s*\(\s*\d*d\d+(?:\s*[+-]\s*(?:\d*d\d+|\d+))*\s*\)$/i.exec(text)?.[1];
         value = Number(average ?? text);
     }
-    return typeof value === "number" && Number.isFinite(value) ? value : 0;
+    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 export class Creature {
@@ -139,7 +140,9 @@ export class Creature {
         this.setModifier(creature.modifier);
         this.current_ac = this.ac = creature.ac ?? undefined;
         this.dirty_ac = false;
-        this.max = this.current_max = readCreatureHP(creature.hp);
+        const hp = readCreatureHP(creature.hp);
+        this.hpMissing = hp === undefined || ("hpMissing" in creature && creature.hpMissing === true);
+        this.max = this.current_max = hp ?? 0;
         this.note = creature.note;
         this.level = creature.level;
         this.player = creature.player;
@@ -174,8 +177,12 @@ export class Creature {
             this.hit_dice = creature.hit_dice;
         }
     }
+    hpMissing = false;
+    get hasHP() {
+        return this.current_max !== 0 || !this.hpMissing;
+    }
     get hpDisplay() {
-        if (this.current_max) {
+        if (this.hasHP) {
             const tempMods =
                 this.temp > 0
                     ? `aria-label="Temp HP: ${this.temp}" style="font-weight:bold"`
@@ -250,7 +257,9 @@ export class Creature {
 
         this.setModifier(creature.modifier);
 
-        this.current_max = this.max = readCreatureHP(creature.hp);
+        const hp = readCreatureHP(creature.hp);
+        this.hpMissing = hp === undefined;
+        this.current_max = this.max = hp ?? 0;
 
         if (this.hp > this.max) this.hp = this.max;
 
@@ -282,6 +291,7 @@ export class Creature {
             static: this.static,
             modifier: this.modifier,
             hp: this.max,
+            ...(this.hasHP ? {} : { hpMissing: true }),
             currentMaxHP: this.current_max,
             cr: this.cr,
             ac: this.ac,
