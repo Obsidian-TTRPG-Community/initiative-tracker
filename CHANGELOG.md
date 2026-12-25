@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [13.2.2](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.2.1...13.2.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep turn order, combat values and player links intact ([#385](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/issues/385)) ([a018e7c](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/commit/a018e7c754760c545aab86b67487daeee482d993))
+
 ## [13.2.1](https://github.com/Obsidian-TTRPG-Community/initiative-tracker/compare/13.2.0...13.2.1) (2026-12-14)
 
 
