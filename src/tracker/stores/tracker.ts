@@ -11,7 +11,7 @@ import { Notice, Platform, TFile, type Workspace } from "obsidian";
 import type { UpdateLogMessage } from "src/logger/logger.types";
 import type { Condition } from "src/types/creatures";
 import type { InitiativeTrackerData } from "src/settings/settings.types";
-import { validateEncounterState, type InitiativeViewState } from "../view.types";
+import { recoverBattle, validateEncounterState, type InitiativeViewState } from "../view.types";
 import {
     OVERFLOW_TYPE,
     RESOLVE_TIES,
@@ -72,6 +72,7 @@ function createTracker() {
     const $round = writable<number>(1);
     const $state = writable<boolean>(false);
     const setState = (state: boolean) => {
+        if (state && !get(ordered).some(row => row.enabled)) return;
         $state.set(state);
         if (state) {
             if (!_logger?.logging) {
@@ -93,8 +94,9 @@ function createTracker() {
             _logger?.log("Combat stopped");
         }
         updateAndSave((creatures) => {
-            if (creatures.length && !creatures.find((c) => c.active)) {
-                current_order[0].active = true;
+            if (state && !creatures.some(row => row.active && row.enabled)) {
+                const first = get(ordered).find(row => row.enabled);
+                for (const row of creatures) row.active = row === first;
             }
             return creatures;
         });
@@ -250,13 +252,14 @@ function createTracker() {
                     creature.hp = creature.current_max;
                 }
             }
-            if (change.set_hp) {
+            if (Number.isFinite(change.set_hp)) {
                 creature.hp = change.set_hp;
             }
-            if (change.set_max_hp) {
+            if (Number.isFinite(change.set_max_hp)) {
+                creature.hpMissing = false;
                 creature.current_max = creature.max = change.set_max_hp;
             }
-            if (change.ac) {
+            if (Number.isFinite(change.ac) || (typeof change.ac === "string" && change.ac.trim())) {
                 creature.current_ac = creature.ac = change.ac;
             }
             if (change.temp) {
@@ -320,10 +323,11 @@ function createTracker() {
 
     const applyLoggedUpdates = (...updates: LoggedCreatureUpdate[]) => {
         const before = updates.map(({ creature }) => ({
-            hp: creature.hp, automaticCondition: creature.autoUnconsciousName
+            hp: creature.hp, temp: creature.temp, automaticCondition: creature.autoUnconsciousName
         }));
         updateCreatures(...updates);
         const messages = updates.map(({ creature, message }, index) => {
+            if (message.temp) message.hp = creature.temp - before[index].temp;
             const applied = creature.autoUnconsciousName;
             if (message.hp < 0 && !message.temp && creature.hp <= 0 &&
                 applied && applied !== before[index].automaticCondition) {
@@ -370,6 +374,42 @@ function createTracker() {
     function updateAndSave(updater: Updater<Creature[]>): void {
         update(updater);
         trySave();
+    }
+
+    // Use the pre-removal order so a departing turn still has a position.
+    function moveTurn(direction: 1 | -1, retained?: Creature[]) {
+        const order = get(ordered);
+        const current = order.findIndex(row => row.active);
+        const remaining = retained && new Set(retained);
+        const eligible = (row: Creature) => row.enabled && (!remaining || remaining.has(row));
+        const start = current + direction;
+        for (let step = 0; step < order.length; step++) {
+            const index = current < 0 ? step : (start + step * direction + order.length) % order.length;
+            const target = order[index];
+            if (!eligible(target)) continue;
+            const wraps = current >= 0 && (direction === 1 ? index <= current : index >= current);
+            if (wraps && direction === -1 && get($round) <= 1) return false;
+            for (const row of order) row.active = row === target;
+            if (wraps) {
+                const round = get($round) + direction;
+                $round.set(round);
+                const roster = remaining ? order.filter(row => remaining.has(row)) : order;
+                if (direction === 1) {
+                    for (const row of roster) {
+                        row.status = new Set([...row.status].filter(status => !status.resetOnRound));
+                    }
+                }
+                _logger?.log("###", `Round ${round}`);
+                if (direction === 1 && _settings.roundSummaries) _logger?.logRoster(roster);
+            }
+            _logger?.log("#####", `${target.getName()}'s turn`);
+            return true;
+        }
+        return false;
+    }
+
+    function navigate(direction: 1 | -1) {
+        if (moveTurn(direction)) updateAndSave(rows => rows);
     }
 
     const setNumbers = (list: Creature[]) => {
@@ -495,7 +535,7 @@ function createTracker() {
             updateAndSave((creatures) => {
                 const creature = creatures.find((c) => c.name == name);
                 if (creature) {
-                    if (!isNaN(Number(change.hp))) {
+                    if (Number.isFinite(change.hp)) {
                         creature.hp = change.hp;
                     }
                     if (change.max) {
@@ -532,15 +572,15 @@ function createTracker() {
                     }
                     if (
                         typeof change.ac == "string" ||
-                        !isNaN(Number(change.ac))
+                        Number.isFinite(change.ac)
                     ) {
                         creature.ac = creature.current_ac = change.ac;
                     }
                     if (
                         typeof change.current_ac == "string" ||
-                        !isNaN(Number(change.current_ac))
+                        Number.isFinite(change.current_ac)
                     ) {
-                        creature.current_ac = change.ac;
+                        creature.current_ac = change.current_ac;
                     }
                     if (!isNaN(Number(change.initiative))) {
                         creature.initiative = change.initiative;
@@ -710,10 +750,10 @@ function createTracker() {
                 const players = plugin.getPlayersForParty(party).map((creature) => currentPlayers.get(playerIdentity(creature)) ?? creature);
                 const next = [...creatures.filter((creature) => !creature.player), ...players];
                 if (get($state) && next.length && !next.some((creature) => creature.active)) {
-                    const activeIndex = current_order.findIndex((creature) => creature.active);
-                    const remainingTurns = [...current_order.slice(activeIndex + 1), ...current_order.slice(0, Math.max(0, activeIndex))];
-                    const successor = remainingTurns.find((creature) => next.includes(creature) && creature.enabled) ?? next.find((creature) => creature.enabled);
-                    if (successor) successor.active = true;
+                    if (!moveTurn(1, next)) {
+                        const first = next.find(row => row.enabled);
+                        if (first) first.active = true;
+                    }
                 }
                 $party.set(party);
                 return next;
@@ -726,93 +766,9 @@ function createTracker() {
         },
         setState,
 
-        goToNext: () =>
-            updateAndSave((creatures) => {
-                const current = current_order.findIndex((c) => {
-                    return c.active;
-                });
-                if (current == -1) {
-                    current_order[0].active = true;
-                } else {
-                    let next;
-                    let nextIndex = current;
-                    do {
-                        nextIndex =
-                            (((nextIndex + 1) % current_order.length) +
-                                current_order.length) %
-                            current_order.length;
-                        next = current_order[nextIndex];
-                        if (nextIndex == current) {
-                            break;
-                        }
-                    } while (!next.enabled);
-
-                    if (next) {
-                        current_order[current].active = false;
-                        if (nextIndex < current) {
-                            const round = get($round) + 1;
-                            $round.set(round);
-
-                            for (const creature of creatures) {
-                                creature.status = new Set(
-                                    [...creature.status].filter(
-                                        (s) => !s.resetOnRound
-                                    )
-                                );
-                            }
-
-                            _logger?.log("###", `Round ${round}`);
-                            if (_settings.roundSummaries) _logger?.logRoster(current_order);
-                        }
-                        _logger?.log("#####", `${next.getName()}'s turn`);
-                        next.active = true;
-                    }
-                }
-                return creatures;
-            }),
-        goToPrevious: () =>
-            updateAndSave((creatures) => {
-                const current = current_order.findIndex((c) => {
-                    return c.active;
-                });
-                if (current == 0 && get($round) == 1) return creatures;
-
-                if (current == -1) {
-                    current_order[0].active = true;
-                } else {
-                    let prev;
-                    let prevIndex = current;
-                    do {
-                        prevIndex =
-                            (((prevIndex - 1) % current_order.length) +
-                                current_order.length) %
-                            current_order.length;
-                        prev = current_order[prevIndex];
-                        if (prevIndex == current) {
-                            break;
-                        }
-                    } while (!prev.enabled);
-
-                    if (prev) {
-                        current_order[current].active = false;
-                        if (prevIndex > current) {
-                            const round = get($round) - 1;
-                            $round.set(round);
-                            for (const creature of creatures) {
-                                creature.status = new Set(
-                                    [...creature.status].filter(
-                                        (s) => !s.resetOnRound
-                                    )
-                                );
-                            }
-                            _logger?.log("###", `Round ${round}`);
-                        }
-                        _logger?.log("#####", `${prev.getName()}'s turn`);
-                        prev.active = true;
-                    }
-                }
-                return creatures;
-            }),
+        canNavigate: () => get(ordered).some(row => row.enabled),
+        goToNext: () => navigate(1),
+        goToPrevious: () => navigate(-1),
 
         ordered,
 
@@ -890,12 +846,14 @@ function createTracker() {
         }),
         remove: (...items: Creature[]) =>
             updateAndSave((creatures) => {
+                const removedTurn = creatures.some(row => row.active && items.includes(row));
                 creatures = creatures.filter((m) => !items.includes(m));
 
                 _logger?.log(
                     _logger?.join(items.map((c) => c.getName())),
                     "removed from the combat."
                 );
+                if (removedTurn && get($state)) moveTurn(1, creatures);
                 return creatures;
             }),
         replace: (old: Creature, replacer: Creature, previousName = old.getBaseName()) => {
@@ -928,7 +886,10 @@ function createTracker() {
                 return creatures;
             }),
         new: (plugin: InitiativeTracker, state?: InitiativeViewState, { useSavedRoster = false, persist = true } = {}) => {
-            if (state !== undefined) validateEncounterState(state);
+            if (state !== undefined) {
+                state = recoverBattle(state);
+                validateEncounterState(state);
+            }
 
             const existingPlayers = get(creatures).filter((creature) => creature.player);
             let next = existingPlayers;
@@ -1057,6 +1018,9 @@ function setCreatureHP(
     for (const creature of creatures) {
         if (creature.rollHP === false || !creature.hit_dice?.trim()) continue;
         const hp = plugin.getRoller(creature.hit_dice)?.rollSync();
-        if (Number.isFinite(hp)) creature.hp = creature.max = creature.current_max = hp;
+        if (Number.isFinite(hp)) {
+            creature.hpMissing = false;
+            creature.hp = creature.max = creature.current_max = hp;
+        }
     }
 }

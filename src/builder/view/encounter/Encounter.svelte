@@ -4,7 +4,7 @@
     import { tooltip } from "src/ui/tooltip";
     import EncounterLibrary from "src/ui/EncounterLibrary.svelte";
     import { START_ENCOUNTER } from "src/utils";
-    import { validateEncounterState, type InitiativeViewState } from "src/tracker/view.types";
+    import { recoverBattle, validateEncounterState, type InitiativeViewState } from "src/tracker/view.types";
     import { Creature as CreatureModel } from "src/utils/creature";
     import { encounter } from "../../stores/encounter";
     import { expandPlayers, savePlayerSelection } from "../../stores/players";
@@ -34,6 +34,7 @@
         return plugin.startEncounter(snapshot(), true);
     }
     function load(saved: InitiativeViewState) {
+        saved = recoverBattle(saved);
         validateEncounterState(saved);
         const groups = groupEncounterCreatures(saved.creatures.filter((creature) => !creature.player)
             .map((creature) => CreatureModel.fromJSON(creature, plugin)));

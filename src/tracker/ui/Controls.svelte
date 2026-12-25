@@ -26,6 +26,7 @@
     import PlayerInitiative from "./PlayerInitiative.svelte";
 
     const { state, data, logFile, sort, party, ordered } = tracker;
+    $: hasTurns = $ordered.some(row => row.enabled);
 
     const desktop = Platform.isDesktop;
 
@@ -255,10 +256,10 @@
     <div class="state">
         {#if $state}
             <button type="button" use:icon={STOP} use:tooltip={{text:"Stop combat",label:"Stop combat"}} on:click={() => tracker.setState(false)} />
-            <button type="button" use:icon={BACKWARD} use:tooltip={{text:"Previous turn",label:"Previous turn"}} on:click={() => tracker.goToPrevious()} />
-            <button type="button" class="mod-cta" on:click={() => tracker.goToNext()}><span use:icon={FORWARD} aria-hidden="true" /> Next turn</button>
+            <button type="button" use:icon={BACKWARD} use:tooltip={{text:"Previous turn",label:"Previous turn"}} disabled={!hasTurns} on:click={() => tracker.goToPrevious()} />
+            <button type="button" class="mod-cta" disabled={!hasTurns} on:click={() => tracker.goToNext()}><span use:icon={FORWARD} aria-hidden="true" /> Next turn</button>
         {:else}
-            <button type="button" class="mod-cta" disabled={!$ordered.length} on:click={() => tracker.setState(true)}><span use:icon={PLAY} aria-hidden="true" /> Start combat</button>
+            <button type="button" class="mod-cta" disabled={!hasTurns} on:click={() => tracker.setState(true)}><span use:icon={PLAY} aria-hidden="true" /> Start combat</button>
         {/if}
         {#if $ordered.some((creature) => creature.player)}
             <button type="button" aria-haspopup="dialog" aria-expanded={editingPlayerInitiative}

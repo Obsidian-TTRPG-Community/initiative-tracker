@@ -88,7 +88,7 @@
                     <button type="button" disabled={busy} class="saved-encounter previous-battle"
                         on:click={() => load({ ...recovery, roll: false, rollHP: false })}>
                         <strong>Previous Battle</strong>
-                        <small>{recovery.name || "Unnamed encounter"} · Round {recovery.round ?? 1} · Recovery</small>
+                        <small>{recovery.name || "Unnamed encounter"} · Round {recovery.round === 0 ? 1 : recovery.round ?? 1} · Recovery</small>
                     </button>
                 </div>
             {/if}

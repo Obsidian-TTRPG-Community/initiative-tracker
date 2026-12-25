@@ -293,40 +293,30 @@ export class EncounterParser {
             mod = numeric(rawMod) ?? parseInitiativeModifier(rawMod ?? "");
             xp = numeric(rawXP);
         } else if (Array.isArray(monster)) {
-            if (typeof monster[0] == "string") {
-                //Hobgoblin, Jim
+            const fields: unknown[] = [];
+            for (const field of monster.slice(1)) {
+                if (field === "hidden") hidden = true;
+                else if (field === "friend" || field === "friendly" || field === "ally") friendly = true;
+                else fields.push(field);
+            }
+            if (typeof monster[0] === "string") {
                 name = monster[0];
-                display = typeof monster[1] === "string" ? monster[1] : undefined;
+                // Flat aliases occupy one slot. Quoted numbers and blanks are HP fields.
+                const alias = fields[0];
+                if (typeof alias === "string" && alias.trim() && numeric(alias) === undefined) {
+                    display = alias;
+                    fields.shift();
+                }
             } else if (Array.isArray(monster[0])) {
-                // [Hobgoblin, Jim]
-                const parts: unknown[] = monster[0];
-                const [label, alias] = parts;
+                const [label, alias] = monster[0];
                 name = typeof label === "string" ? label : undefined;
                 display = typeof alias === "string" ? alias : undefined;
             }
-
-            hidden = monster.slice(1).find((v) => v == "hidden") != undefined;
-
-            friendly =
-                monster
-                    .slice(1)
-                    .find(
-                        (v) => v == "friend" || v == "friendly" || v == "ally"
-                    ) != undefined;
-
-            const fields: unknown[] = monster;
-            const [rawHP, rawAC, rawMod, rawXP] = fields
-                .slice(1)
-                .filter(
-                    (v) =>
-                        v != "hidden" &&
-                        v != "friend" &&
-                        v != "friendly" &&
-                        v != "ally"
-                );
+            const [rawHP, rawAC, rawMod, rawXP] = fields;
             hp = numeric(rawHP);
             ac = numeric(rawAC);
-            mod = isInitiativeModifier(rawMod) ? rawMod : numeric(rawMod);
+            mod = isInitiativeModifier(rawMod) ? rawMod : numeric(rawMod) ??
+                (typeof rawMod === "string" ? parseInitiativeModifier(rawMod) : undefined);
             xp = numeric(rawXP);
         } else if (isRecord(monster)) {
             name = typeof monster.creature === "string" ? monster.creature : undefined;
@@ -346,10 +336,11 @@ export class EncounterParser {
         const applyOverrides = (creature: Creature) => {
             creature.display = display;
             if (hp !== undefined) {
+                creature.hpMissing = false;
                 creature.hp = creature.max = creature.current_max = hp;
                 creature.creature = { ...creature.creature, hp };
             }
-            creature.ac = ac ?? creature.ac;
+            if (ac !== undefined) creature.current_ac = creature.ac = ac;
             creature.modifier = mod ?? creature.modifier;
             if (initiative !== undefined || fixed) {
                 creature.static = true;
