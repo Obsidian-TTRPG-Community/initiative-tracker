@@ -1,12 +1,14 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import {
         ExtraButtonComponent,
         ButtonComponent,
         Notice,
+        setIcon,
         ToggleComponent
     } from "obsidian";
 
-    import { createEventDispatcher, onDestroy, onMount } from "svelte";
+    import { onDestroy, onMount } from "svelte";
 
     import { DICE } from "src/utils";
     import { SRDMonsterSuggestionModal } from "src/utils/suggester";
@@ -15,11 +17,14 @@
 
     import { tracker } from "src/tracker/stores/tracker";
 
-    const dispatch = createEventDispatcher();
+    interface Props {
+        onClose?: () => void;
+        creature?: Creature;
+        amount?: number;
+        plugin: InitiativeTracker;
+    }
 
-    export let creature: Creature = new Creature({});
-    export let amount = 1;
-    export let plugin: InitiativeTracker;
+    let { onClose, creature = $bindable(new Creature({})), amount = $bindable(1), plugin }: Props = $props();
 
     const add = async (close = true) => {
         if (!creature || !creature.name || !creature.name?.length) {
@@ -44,22 +49,9 @@
             ...[...Array(amount).keys()].map((k) => Creature.new(creature))
         );
         creature = new Creature({});
-        if (close) dispatch("close");
+        if (close) onClose?.();
     };
 
-    const addButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node)
-            .setTooltip("Add Creature")
-            .setIcon("check");
-    };
-    const editButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node)
-            .setTooltip("Add and Close")
-            .setIcon("check-circle");
-    };
-    const cancelButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setTooltip("Cancel").setIcon("cross");
-    };
     const diceButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
             .setIcon(DICE)
@@ -70,8 +62,8 @@
                 );
             });
     };
-    let nameInput: HTMLInputElement;
-    let modal: SRDMonsterSuggestionModal;
+    let nameInput: HTMLInputElement = $state();
+    let modal: SRDMonsterSuggestionModal = $state();
     onMount(() => {
         modal = new SRDMonsterSuggestionModal(plugin, nameInput);
         modal.onClose = async () => {
@@ -99,7 +91,7 @@
             <input
                 bind:this={nameInput}
                 bind:value={creature.name}
-                on:focus={function () {
+                onfocus={function () {
                     modal.open();
                 }}
                 id="add-name"
@@ -157,12 +149,12 @@
                 name="initiative"
                 tabindex="0"
             />
-            <div class="dice" use:diceButton />
+            <div class="dice" {@attach fromAction(diceButton)}></div>
         </div>
 
         <div>
             <label for="add-mod">Hidden</label>
-            <div use:hideToggle />
+            <div {@attach fromAction(hideToggle)}></div>
         </div>
 
         <div class="amount">
@@ -177,13 +169,11 @@
         </div>
     </div>
     <div class="context-buttons">
-        <div
-            use:cancelButton
+        <button type="button" aria-label="Cancel" {@attach node => { setIcon(node, "cross"); }}
             class="add-button cancel-button"
-            on:click={() => dispatch("close")}
-        />
-        <div class="add-button" use:editButton on:click={() => add()} />
-        <div class="add-button" use:addButton on:click={() => add(false)} />
+            onclick={() => onClose?.()}></button>
+        <button type="button" aria-label="Add and close" class="add-button" {@attach node => { setIcon(node, "check-circle"); }} onclick={() => add()}></button>
+        <button type="button" aria-label="Add creature" class="add-button" {@attach node => { setIcon(node, "check"); }} onclick={() => add(false)}></button>
     </div>
 </div>
 

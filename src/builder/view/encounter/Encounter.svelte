@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+    import { preventDefault } from 'svelte/legacy';
+
     import { getContext } from "svelte";
     import { Notice, setIcon, stringifyYaml } from "obsidian";
     import { tooltip } from "src/ui/tooltip";
@@ -14,11 +17,11 @@
 
     const plugin = getContext("plugin");
     const { players, name } = encounter;
-    let draftName = "", editingName = false;
+    let draftName = $state(""), editingName = $state(false);
     let rollHP = plugin.data.rollHP;
-    let library: "save" | "load" | null = null;
+    let library: "save" | "load" | null = $state(null);
     const icon = (node: HTMLElement, value: string) => setIcon(node, value);
-    $: items = [...$encounter.entries()];
+    let items = $derived(Array.from($encounter, ([source, count]) => ({ source, count, creature: { ...source } })));
 
     function rename() {
         $name = draftName.trim() || $name;
@@ -66,41 +69,41 @@
 <div class="encounter-header">
     <div class="encounter-name">
         {#if editingName}
-            <form on:submit|preventDefault={rename}>
-                <input type="text" bind:value={draftName} aria-label="Encounter title" on:keydown={(event) => { if (event.key === 'Escape') editingName = false; }} />
-                <button type="submit" aria-label="Apply encounter name" use:icon={"check"} />
-                <button type="button" aria-label="Cancel renaming" use:icon={"x"} on:click={() => editingName = false} />
+            <form onsubmit={preventDefault(rename)}>
+                <input type="text" bind:value={draftName} aria-label="Encounter title" onkeydown={(event) => { if (event.key === 'Escape') editingName = false; }} />
+                <button type="submit" aria-label="Apply encounter name" {@attach fromAction(icon, () => ("check"))}></button>
+                <button type="button" aria-label="Cancel renaming" {@attach fromAction(icon, () => ("x"))} onclick={() => editingName = false}></button>
             </form>
         {:else}
             <h3 class="built-encounter builder-section-heading">{$name}</h3>
-            <button type="button" use:tooltip={{text:"Rename this encounter",label:"Rename this encounter"}} use:icon={"pencil"} on:click={() => { draftName = $name; editingName = true; }} />
+            <button aria-label={"Rename this encounter"} type="button" {@attach fromAction(tooltip, () => ({text:"Rename this encounter",label:"Rename this encounter"}))} {@attach fromAction(icon, () => ("pencil"))} onclick={() => { draftName = $name; editingName = true; }}></button>
         {/if}
     </div>
     <button class="mod-cta start-encounter" type="button" disabled={!items.length}
-        use:tooltip={{text:"Start this encounter in the initiative tracker",label:"Start this encounter in the initiative tracker"}} on:click={start}>
-        <span use:icon={START_ENCOUNTER} aria-hidden="true" /> Start encounter
+        {@attach fromAction(tooltip, () => ({text:"Start this encounter in the initiative tracker",label:"Start this encounter in the initiative tracker"}))} onclick={start}>
+        <span {@attach fromAction(icon, () => (START_ENCOUNTER))} aria-hidden="true"></span> Start encounter
     </button>
 </div>
 <div class="encounter-controls">
     <button type="button" disabled={!items.length}
-        use:tooltip={{text:"Save this encounter and its Mini Colour Indicators",label:"Save this encounter and its Mini Colour Indicators"}} on:click={() => library = 'save'}>Save</button>
-    <button type="button" use:tooltip={{text:"Load a saved encounter, replacing the current builder contents",label:"Load a saved encounter, replacing the current builder contents"}} on:click={() => library = 'load'}>Load</button>
-    <button type="button" disabled={!items.length} use:tooltip={{text:"Copy an encounter block, including Mini Colour Indicators, to paste into a note",label:"Copy an encounter block, including Mini Colour Indicators, to paste into a note"}} on:click={copy}>Copy block</button>
-    <button type="button" disabled={!items.length} use:tooltip={{text:"Clear the encounter creatures and keep the selected party",label:"Clear the encounter creatures; keep the selected party"}} on:click={clear}>Clear</button>
+        {@attach fromAction(tooltip, () => ({text:"Save this encounter and its Mini Colour Indicators",label:"Save this encounter and its Mini Colour Indicators"}))} onclick={() => library = 'save'}>Save</button>
+    <button type="button" {@attach fromAction(tooltip, () => ({text:"Load a saved encounter, replacing the current builder contents",label:"Load a saved encounter, replacing the current builder contents"}))} onclick={() => library = 'load'}>Load</button>
+    <button type="button" disabled={!items.length} {@attach fromAction(tooltip, () => ({text:"Copy an encounter block, including Mini Colour Indicators, to paste into a note",label:"Copy an encounter block, including Mini Colour Indicators, to paste into a note"}))} onclick={copy}>Copy block</button>
+    <button type="button" disabled={!items.length} {@attach fromAction(tooltip, () => ({text:"Clear the encounter creatures and keep the selected party",label:"Clear the encounter creatures; keep the selected party"}))} onclick={clear}>Clear</button>
 </div>
 <Experience />
 {#if !items.length}
     <p class="empty-encounter">Add creatures from the bestiary to build your encounter.</p>
 {:else}
     <div class="encounter-creatures">
-        {#each items as [creature, count] (creature)}
-            <Creature {creature} {count} />
+        {#each items as { source, creature, count } (source)}
+            <Creature {source} {creature} {count} />
         {/each}
     </div>
 {/if}
 {#if library}
     <EncounterLibrary mode={library} initialName={$name === 'Encounter' ? '' : $name} getSnapshot={snapshot}
-        on:cancel={() => library = null} on:saved={(event) => $name = event.detail} restore={load} />
+        onCancel={() => library = null} onSaved={(event) => $name = event} restore={load} />
 {/if}
 
 <style>

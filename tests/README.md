@@ -1,6 +1,8 @@
 # Beta interaction checks
 
-Run `npm run build:beta`, then `npm run test:beta` with Playwright available. If it is supplied by a separate runtime, pass its `index.mjs` path after `--`. The browser runner uses installed Chrome in headless mode.
+Run `npm run check:svelte` to compile every component in `src` and `tests`. Any Svelte compiler warning fails the check, including warnings in components outside the main bundle.
+
+Run `npm run build`, then `npm run test:beta` with Playwright available. If it is supplied by a separate runtime, pass its `index.mjs` path after `--`. The browser runner uses installed Chrome in headless mode.
 
 The harness compiles the real creature row, colour picker, quick HP panel, effect panel, and tracker store. Only Obsidian's host adapters and condition suggestion popup are replaced. It uses synthetic Goblins and isolated browser storage; it never opens or edits a vault.
 

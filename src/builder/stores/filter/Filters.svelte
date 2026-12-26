@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+    import Filters from './Filters.svelte';
     import { flip } from "svelte/animate";
     import { dndzone, SHADOW_PLACEHOLDER_ITEM_ID } from "svelte-dnd-action";
     import type {
@@ -8,17 +10,16 @@
         LayoutItem
     } from "./filter";
     import LayoutItemContainer from "./LayoutItemContainer.svelte";
-    import { createEventDispatcher } from "svelte";
 
-    export let layout: FilterLayout;
-    export let block: LayoutItem;
+    interface Props {
+        onUpdate?: () => void;
+        onDeleted?: (value: string) => void;
+        layout: FilterLayout;
+        block: LayoutItem;
+        inline?: boolean;
+    }
 
-    export let inline = false;
-    const dispatch = createEventDispatcher<{
-        edit: string;
-        deleted: string;
-        update: null;
-    }>();
+    let { onUpdate, onDeleted, layout = $bindable(), block = $bindable(), inline = false }: Props = $props();
 
     const flipDurationMs = 300;
     function handleDndConsider(
@@ -35,35 +36,35 @@
             block.nested = e.detail.items;
         }
         layout = [...layout];
-        dispatch("update");
+        onUpdate?.();
     }
 
     const handleDeleted = (id: string) => {
         if (block.type == "filter") return;
         block.nested = block.nested.filter((f) => f.id != id);
         layout = [...layout];
-        dispatch("update");
+        onUpdate?.();
     };
 </script>
 
 {#if block.type == "nested"}
     <section
-        use:dndzone={{
+        {@attach fromAction(dndzone, () => ({
             items: block.nested,
             flipDurationMs,
             centreDraggedOnCursor: true
-        }}
-        on:consider={handleDndConsider}
-        on:finalize={handleDndFinalize}
-        class:inline
+        }))}
+        onconsider={handleDndConsider}
+        onfinalize={handleDndFinalize}
+        class={{ "inline": inline }}
     >
         {#each block.nested.filter((item) => item.id !== SHADOW_PLACEHOLDER_ITEM_ID) as item (item.id)}
             <div animate:flip={{ duration: flipDurationMs }} class="item">
-                <svelte:self
+                <Filters
                     {layout}
                     block={item}
                     inline={true}
-                    on:deleted={(e) => handleDeleted(e.detail)}
+                    onDeleted={(e) => handleDeleted(e)}
                 />
             </div>
         {/each}
@@ -71,7 +72,7 @@
 {:else}
     <LayoutItemContainer
         id={block.id}
-        on:deleted={(e) => dispatch("deleted", e.detail)}
+        onDeleted={(e) => onDeleted?.(e)}
     />
 {/if}
 

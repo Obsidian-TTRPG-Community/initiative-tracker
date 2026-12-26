@@ -1,4 +1,4 @@
-import copy from "fast-copy";
+import { copy } from "fast-copy";
 import { bestiaryValue } from "../bestiary-value";
 import type { SRDMonster } from "src/types/creatures";
 import { prepareSimpleSearch } from "obsidian";

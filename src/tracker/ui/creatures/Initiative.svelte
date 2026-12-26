@@ -1,28 +1,29 @@
 <script lang="ts">
     import { Notice } from "obsidian";
 
-    import { createEventDispatcher } from "svelte";
     import NumberEntry from "src/ui/NumberEntry.svelte";
 
-    const dispatch = createEventDispatcher();
+    interface Props {
+        onInitiative?: (value: number) => void;
+        initiative: number;
+        modifier: number;
+        creatureName: string;
+    }
 
-    export let initiative: number;
-
-    export let modifier: number;
-    export let creatureName: string;
+    let { onInitiative, initiative, modifier, creatureName }: Props = $props();
 </script>
 
 <div class="tree-item-flair-outer">
     <NumberEntry label={`Initiative: ${creatureName}`} value={initiative} showLabel={false} compact decimal sign="minus"
-        on:set={(event) => dispatch("initiative", Number(event.detail))}>
+        onSet={(event) => onInitiative?.(Number(event))}>
     {#key initiative}
         <input
             class="editable initiative tree-item-flair"
             aria-label={`${initiative - modifier} + ${modifier}`}
-            on:click={function (evt) {
+            onclick={function (evt) {
                 this.select();
             }}
-            on:blur={function (evt) {
+            onblur={function (evt) {
                 const value = this.value;
                 if (isNaN(Number(value))) {
                     new Notice("Enter a valid initiative.");
@@ -32,9 +33,9 @@
                 if (initiative == Number(value)) {
                     return;
                 }
-                dispatch("initiative", Number(value));
+                onInitiative?.(Number(value));
             }}
-            on:keydown={function (evt) {
+            onkeydown={function (evt) {
                 if (evt.key === "Enter" || evt.key === "Tab") {
                     evt.preventDefault();
                     this.blur();

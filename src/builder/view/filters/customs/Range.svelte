@@ -2,10 +2,14 @@
     import type { RangeFilterStore } from "src/builder/stores/filter/filter";
     import Slider from "./Slider.svelte";
 
-    export let filter: RangeFilterStore;
+    interface Props {
+        filter: RangeFilterStore;
+    }
 
-    $: min = `Min ${filter.filter.text}`;
-    $: max = `Max ${filter.filter.text}`;
+    let { filter }: Props = $props();
+
+    let min = $derived(`Min ${filter.filter.text}`);
+    let max = $derived(`Max ${filter.filter.text}`);
 </script>
 
 <div class="range-filter">
@@ -19,8 +23,7 @@
     />
     <Slider
         bind:value={$filter}
-        range
-        order
+        name={[min, max]}
         min={filter.options[0]}
         max={filter.options[1]}
     />

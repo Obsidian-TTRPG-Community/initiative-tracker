@@ -1,3 +1,4 @@
+import { mount, unmount } from "svelte";
 import {
     debounce,
     ExtraButtonComponent,
@@ -19,26 +20,26 @@ import { PLAYER_VIEW_VIEW } from "../utils/constants";
 import type PlayerView from "./player-view";
 
 export default class TrackerView extends ItemView {
-    ui: App;
+    ui: ReturnType<typeof mount>;
 
     constructor(public leaf: WorkspaceLeaf, public plugin: InitiativeTracker) {
         super(leaf);
     }
     async onOpen() {
-        this.ui = new App({
+        this.ui = mount(App, {
             target: this.contentEl,
             props: {
-                plugin: this.plugin
+                plugin: this.plugin,
+                onPlayerView: () => {
+                    this.openPlayerView().catch((error: unknown) =>
+                        this.plugin.reportFailure("Could not open Player View.", error)
+                    );
+                }
             }
-        });
-        this.ui.$on("player-view", () => {
-            this.openPlayerView().catch((error: unknown) =>
-                this.plugin.reportFailure("Could not open Player View.", error)
-            );
         });
     }
     async onClose() {
-        this.ui?.$destroy();
+        if (this.ui) void unmount(this.ui);
     }
     getViewType() {
         return INITIATIVE_TRACKER_VIEW;

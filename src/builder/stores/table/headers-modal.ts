@@ -1,30 +1,31 @@
+import { mount, unmount } from "svelte";
 import { Modal, type App } from "obsidian";
 
 import Headers from "./Headers.svelte";
 import type { TableHeaderState } from "src/builder/builder.types";
-import copy from "fast-copy";
+import { copy } from "fast-copy";
 
 export class HeadersModal extends Modal {
-    private ui: Headers;
+    private ui: ReturnType<typeof mount>;
     constructor(app: App, public headers: TableHeaderState[], private save: (headers: TableHeaderState[]) => void) {
         super(app);
     }
     onOpen() {
         this.titleEl.setText("Edit Headers");
-        this.ui = new Headers({
+        this.ui = mount(Headers, {
             target: this.contentEl,
             props: {
                 headers: copy(this.headers),
-                ownerApp: this.app
+                ownerApp: this.app,
+                onSave: (value: TableHeaderState[]) => {
+                    this.save(copy(value));
+                    this.close();
+                },
+                onCancel: () => this.close()
             }
         });
-        this.ui.$on("save", (evt: CustomEvent<TableHeaderState[]>) => {
-            this.save(copy(evt.detail));
-            this.close();
-        });
-        this.ui.$on("cancel", () => this.close());
     }
     onClose() {
-        this.ui?.$destroy();
+        if (this.ui) void unmount(this.ui);
     }
 }

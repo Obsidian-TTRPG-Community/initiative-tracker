@@ -1,9 +1,11 @@
 <script lang="ts">
+    import { untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
     import { flip } from "svelte/animate";
     import { dndzone } from "svelte-dnd-action";
     import { DEFAULT_HEADERS, NAME_HEADER, TableHeader } from "./table";
     import { type App, Setting, setIcon } from "obsidian";
-    import { createEventDispatcher } from "svelte";
+
     import { SORT_NUMBER, SORT_STRING } from "src/utils";
     import { EditModal } from "./edit-modal";
     import { getId } from "src/utils/creature";
@@ -12,18 +14,16 @@
         type TableHeaderState
     } from "src/builder/builder.types";
 
-    const dispatch = createEventDispatcher<{
-        save: TableHeaderState[];
-        cancel: null;
-    }>();
-
-    export let headers: TableHeaderState[];
-    export let ownerApp: App;
-    type DraggableHeader = { id: string; header: TableHeaderState };
-    let items: DraggableHeader[] = [];
-    for (const header of headers) {
-        items.push({ id: getId(), header });
+    interface Props {
+        onCancel?: () => void;
+        onSave?: (value: TableHeaderState[]) => void;
+        headers: TableHeaderState[];
+        ownerApp: App;
     }
+
+    let { onCancel, onSave, headers, ownerApp }: Props = $props();
+    type DraggableHeader = { id: string; header: TableHeaderState };
+    let items: DraggableHeader[] = $state(untrack(() => headers.map((header) => ({ id: getId(), header }))));
     const flipDurationMs = 300;
     function handleDndConsider(e: CustomEvent<{ items: DraggableHeader[] }>) {
         items = e.detail.items;
@@ -126,9 +126,9 @@
     };
 </script>
 
-<div use:reset />
+<div {@attach fromAction(reset)}></div>
 
-<div use:add />
+<div {@attach fromAction(add)}></div>
 
 <p>
     <small>
@@ -136,23 +136,23 @@
     </small>
 </p>
 <div class="header-container">
-    <div use:headerSettingName class="header" />
+    <div {@attach fromAction(headerSettingName)} class="header"></div>
     <section
-        use:dndzone={{ items, flipDurationMs }}
-        on:consider={handleDndConsider}
-        on:finalize={handleDndFinalize}
+        {@attach fromAction(dndzone, () => ({ items, flipDurationMs }))}
+        onconsider={handleDndConsider}
+        onfinalize={handleDndFinalize}
     >
         {#each items as item (item.id)}
             <div animate:flip={{ duration: flipDurationMs }}>
-                <div use:headerSetting={item} class="header" />
+                <div {@attach fromAction(headerSetting, () => (item))} class="header"></div>
             </div>
         {/each}
     </section>
 </div>
 
 <div class="cancel-button">
-    <button type="button" on:click={() => dispatch("cancel")}>Cancel</button>
-    <button type="button" class="mod-cta" on:click={() => dispatch("save", items.map(item => item.header))}>Save headers</button>
+    <button type="button" onclick={() => onCancel?.()}>Cancel</button>
+    <button type="button" class="mod-cta" onclick={() => onSave?.(items.map(item => item.header))}>Save headers</button>
 </div>
 
 <style scoped>

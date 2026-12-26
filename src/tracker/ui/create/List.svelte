@@ -1,5 +1,8 @@
 <script lang="ts">
-    import { ExtraButtonComponent, setIcon } from "obsidian";
+    import { fromAction } from "svelte/attachments";
+    import { stopPropagation } from 'svelte/legacy';
+
+    import { setIcon } from "obsidian";
     import {
         AC,
         DEFAULT_UNDEFINED,
@@ -12,12 +15,16 @@
     import type { Creature } from "src/utils/creature";
     import type { Writable } from "svelte/store";
 
-    export let adding: Writable<Array<[Creature, number]>>;
-    export let editing: Writable<Creature>;
-    export let rollHP: boolean;
+    interface Props {
+        adding: Writable<Array<[Creature, number]>>;
+        editing: Writable<Creature>;
+        rollHP: boolean;
+    }
+
+    let { adding, editing, rollHP }: Props = $props();
 
     const minusIcon = (node: HTMLElement, creature: Creature) => {
-        new ExtraButtonComponent(node).setIcon("minus");
+        setIcon(node, "minus");
     };
     const minus = (evt: MouseEvent, index: number) => {
         if ($adding[index][1] - 1 < 1) {
@@ -28,14 +35,14 @@
         $adding = $adding;
     };
     const plusIcon = (node: HTMLElement, creature: Creature) => {
-        new ExtraButtonComponent(node).setIcon("plus");
+        setIcon(node, "plus");
     };
     const add = (evt: MouseEvent, index: number) => {
         $adding[index][1] += 1;
         $adding = $adding;
     };
     const delIcon = (node: HTMLElement, creature: Creature) => {
-        new ExtraButtonComponent(node).setIcon("trash");
+        setIcon(node, "trash");
     };
     const del = (evt: MouseEvent, index: number) => {
         $adding.splice(index, 1);
@@ -65,50 +72,47 @@
 <div class="initiative-tracker-list">
     {#if $adding.length}
         {#each $adding as [creature, number], index}
-            <div class="creature" on:click={() => ($editing = creature)}>
+            <div class="creature">
                 <div class="creature-metadata">
-                    <div class="creature-name">{creature.getName()}</div>
+                    <button type="button" data-tracker-text class="creature-name" onclick={() => ($editing = creature)}>{creature.getName()}</button>
                     <div class="creature-amount">
-                        <div
+                        <button type="button" aria-label={`Decrease ${creature.getName()} count`}
                             class="creature-minus"
-                            use:minusIcon={creature}
-                            on:click|stopPropagation={(evt) =>
-                                minus(evt, index)}
-                        />
+                            {@attach fromAction(minusIcon, () => (creature))}
+                            onclick={stopPropagation((evt) =>
+                                minus(evt, index))}></button>
                         <div class="creature-number">{number}</div>
-                        <div
+                        <button type="button" aria-label={`Increase ${creature.getName()} count`}
                             class="creature-minus"
-                            use:plusIcon={creature}
-                            on:click|stopPropagation={(evt) => add(evt, index)}
-                        />
-                        <div
+                            {@attach fromAction(plusIcon, () => (creature))}
+                            onclick={stopPropagation((evt) => add(evt, index))}></button>
+                        <button type="button" aria-label={`Remove ${creature.getName()}`}
                             class="creature-delete"
-                            use:delIcon={creature}
-                            on:click|stopPropagation={(evt) => del(evt, index)}
-                        />
+                            {@attach fromAction(delIcon, () => (creature))}
+                            onclick={stopPropagation((evt) => del(evt, index))}></button>
                     </div>
                 </div>
                 <small class="creature-data">
                     <span>
                         {creature.hp ?? DEFAULT_UNDEFINED}
                         {#if rollHP}
-                            <span use:random />
+                            <span {@attach fromAction(random)}></span>
                         {:else}
-                            <span use:heart />
+                            <span {@attach fromAction(heart)}></span>
                         {/if}
                         <span>
                             {creature.ac ?? DEFAULT_UNDEFINED}
-                            <span use:ac />
+                            <span {@attach fromAction(ac)}></span>
                         </span>
                         <span>
                             {creature.initiative ?? DEFAULT_UNDEFINED}
-                            <span use:init />
+                            <span {@attach fromAction(init)}></span>
                         </span>
                         {#if creature.hidden}
-                            <span use:hidden />
+                            <span {@attach fromAction(hidden)}></span>
                         {/if}
                         {#if creature.friendly}
-                            <span use:friendly />
+                            <span {@attach fromAction(friendly)}></span>
                         {/if}
                     </span>
                 </small>

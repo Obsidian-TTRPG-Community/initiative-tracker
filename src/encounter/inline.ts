@@ -1,3 +1,4 @@
+import { mount, unmount } from "svelte";
 import { editorLivePreviewField, MarkdownRenderChild, parseYaml } from "obsidian";
 import { syntaxTree } from "@codemirror/language";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
@@ -6,7 +7,7 @@ import { EncounterParser } from "./index";
 import EncounterLine from "./ui/EncounterLine.svelte";
 
 class InlineEncounter extends MarkdownRenderChild {
-    private line?: EncounterLine;
+    private line?: ReturnType<typeof mount>;
     constructor(target: HTMLElement, private source: string, private plugin: InitiativeTracker) {
         super(target);
     }
@@ -27,7 +28,7 @@ class InlineEncounter extends MarkdownRenderChild {
                 this.containerEl.setText("No creatures found.");
                 return;
             }
-            this.line = new EncounterLine({ target: this.containerEl, props: { ...parsed, plugin: this.plugin } });
+            this.line = mount(EncounterLine, { target: this.containerEl, props: { ...parsed, plugin: this.plugin } });
         } catch {
             if (this.alive) this.containerEl.setText("Could not read this encounter. Check the creature list.");
         }
@@ -35,7 +36,7 @@ class InlineEncounter extends MarkdownRenderChild {
     private alive = true;
     onunload() {
         this.alive = false;
-        this.line?.$destroy();
+        if (this.line) void unmount(this.line);
     }
 }
 

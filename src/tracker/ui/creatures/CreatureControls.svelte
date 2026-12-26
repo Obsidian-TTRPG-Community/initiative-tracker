@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { ExtraButtonComponent, Menu } from "obsidian";
     import {
         DISABLE,
@@ -10,13 +11,16 @@
     } from "src/utils";
     import type { Creature } from "src/utils/creature";
     import type TrackerView from "src/tracker/view";
-    import { createEventDispatcher, getContext } from "svelte";
+    import { getContext } from "svelte";
     import type InitiativeTracker from "src/main";
     import { tracker } from "src/tracker/stores/tracker";
 
-    const dispatch = createEventDispatcher();
+    interface Props {
+        onEdit?: (value: Creature) => void;
+        creature: Creature;
+    }
 
-    export let creature: Creature;
+    let { onEdit, creature = $bindable() }: Props = $props();
 
     const plugin = getContext<InitiativeTracker>("plugin");
 
@@ -48,7 +52,7 @@
                 item.setIcon("pencil")
                     .setTitle("Edit")
                     .onClick(() => {
-                        dispatch("edit", creature);
+                        onEdit?.(creature);
                     });
             });
             if (creature.hidden) {
@@ -110,7 +114,7 @@
 </script>
 
 <div class="controls">
-    <div class="add-button icon" use:hamburgerIcon />
+    <div class="add-button icon" {@attach fromAction(hamburgerIcon)}></div>
 </div>
 
 <style>

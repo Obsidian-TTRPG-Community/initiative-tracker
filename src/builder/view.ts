@@ -1,3 +1,4 @@
+import { mount, unmount } from "svelte";
 import { ItemView, type ViewStateResult, WorkspaceLeaf } from "obsidian";
 import type InitiativeTracker from "src/main";
 import { BUILDER_ICON, BUILDER_VIEW } from "../utils";
@@ -47,18 +48,18 @@ export default class BuilderView extends ItemView {
         if (Array.isArray(state?.partySelection)) encounter.players.restore([], state.partySelection as BuilderPlayerSelection[]);
         await super.setState(state, result);
     }
-    ui: Builder;
+    ui: ReturnType<typeof mount>;
     async onOpen() {
         const saveDraft = () => this.app.workspace.requestSaveLayout();
         this.stopSavingDraft = [encounter.subscribe(saveDraft), encounter.name.subscribe(saveDraft), encounter.players.subscribe(saveDraft)];
-        const mount = () => {
-            this.ui = new Builder({
+        const showBuilder = () => {
+            this.ui = mount(Builder, {
                 target: this.contentEl,
                 props: { plugin: this.plugin }
             });
         };
         if (!this.plugin.indexingSyncedBestiary) {
-            mount();
+            showBuilder();
             return;
         }
 
@@ -72,7 +73,7 @@ export default class BuilderView extends ItemView {
             this.stopWaitingForBestiary = undefined;
             this.contentEl.removeClasses(["waiting-for-bestiary", "is-loading"]);
             loading.detach();
-            mount();
+            showBuilder();
         });
     }
     async onClose() {
@@ -80,7 +81,7 @@ export default class BuilderView extends ItemView {
         this.stopWaitingForBestiary = undefined;
         this.stopSavingDraft.forEach((stop) => stop());
         this.stopSavingDraft = [];
-        this.ui?.$destroy();
+        if (this.ui) void unmount(this.ui);
         this.ui = undefined;
     }
     getDisplayText(): string {

@@ -1,8 +1,13 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { TextComponent, debounce } from "obsidian";
     import type { StringFilterStore } from "src/builder/stores/filter/filter";
 
-    export let filter: StringFilterStore;
+    interface Props {
+        filter: StringFilterStore;
+    }
+
+    let { filter }: Props = $props();
     const search = (node: HTMLElement) => {
         new TextComponent(node).setPlaceholder(filter.text).onChange(
             debounce((v) => {
@@ -12,7 +17,7 @@
     };
 </script>
 
-<div class="search" use:search />
+<div class="search" {@attach fromAction(search)}></div>
 
 <style scoped>
     .search,

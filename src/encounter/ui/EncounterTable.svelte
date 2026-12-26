@@ -1,15 +1,21 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import type InitiativeTracker from "src/main";
 
     import type { ParsedParams } from "..";
     import EncounterRow from "./EncounterRow.svelte";
     import { setContext } from "svelte";
 
-    export let encounters: ParsedParams[];
-    export let plugin: InitiativeTracker;
+    interface Props {
+        encounters: ParsedParams[];
+        plugin: InitiativeTracker;
+    }
 
-    setContext("plugin", plugin);
+    let { encounters, plugin }: Props = $props();
 
+    setContext("plugin", untrack(() => plugin));
+
+    const headers = $derived.by(() => {
     const headers: string[] = [];
     if (
         encounters.some(
@@ -29,6 +35,8 @@
         )
     )
         headers.push("creatures");
+    return headers;
+    });
 </script>
 
 <table class="initiative-tracker encounter-table">

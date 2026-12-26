@@ -1,11 +1,22 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { accessibleName } from "./tooltip";
 
-    export let value = "";
-    export let label = "Number keypad";
-    export let decimal = false;
-    export let sign: "none" | "minus" | "both" = "none";
-    export let replace = false;
+    interface Props {
+        value?: string;
+        label?: string;
+        decimal?: boolean;
+        sign?: "none" | "minus" | "both";
+        replace?: boolean;
+    }
+
+    let {
+        value = $bindable(""),
+        label = "Number keypad",
+        decimal = false,
+        sign = "none",
+        replace = $bindable(false)
+    }: Props = $props();
 
     const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
     function edit(key: string) {
@@ -30,14 +41,14 @@
     }
 </script>
 
-<div class="keypad" role="group" use:accessibleName={label}>
-    {#each digits as digit}<button type="button" on:click={() => edit(digit)}>{digit}</button>{/each}
-    <button type="button" on:click={() => edit("Clear")} disabled={!value}>Clear</button>
-    <button type="button" on:click={() => edit("0")}>0</button>
-    <button type="button" aria-label="Delete last digit" on:click={() => edit("Backspace")} disabled={!value}>⌫</button>
-    {#if decimal}<button type="button" aria-label="Decimal point" on:click={() => edit(".")}>.</button>{/if}
-    {#if sign !== "none"}<button type="button" aria-label="Minus sign" on:click={() => edit("-")}>−</button>{/if}
-    {#if sign === "both"}<button type="button" aria-label="Plus sign" on:click={() => edit("+")}>+</button>{/if}
+<div class="keypad" role="group" {@attach fromAction(accessibleName, () => (label))}>
+    {#each digits as digit}<button type="button" onclick={() => edit(digit)}>{digit}</button>{/each}
+    <button type="button" onclick={() => edit("Clear")} disabled={!value}>Clear</button>
+    <button type="button" onclick={() => edit("0")}>0</button>
+    <button type="button" aria-label="Delete last digit" onclick={() => edit("Backspace")} disabled={!value}>⌫</button>
+    {#if decimal}<button type="button" aria-label="Decimal point" onclick={() => edit(".")}>.</button>{/if}
+    {#if sign !== "none"}<button type="button" aria-label="Minus sign" onclick={() => edit("-")}>−</button>{/if}
+    {#if sign === "both"}<button type="button" aria-label="Plus sign" onclick={() => edit("+")}>+</button>{/if}
 </div>
 
 <style>

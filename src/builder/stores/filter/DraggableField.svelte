@@ -1,26 +1,28 @@
 <script lang="ts">
+    import { untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
     import { Setting } from "obsidian";
     import { getId } from "src/utils/creature";
-    import { createEventDispatcher } from "svelte";
+
     import { SHADOW_PLACEHOLDER_ITEM_ID, dndzone } from "svelte-dnd-action";
     import { flip } from "svelte/animate";
 
-    export let fields: string[];
-    const dispatch = createEventDispatcher<{ update: string[] }>();
-    type DraggableField = { id: string; field: string };
-    let items: DraggableField[] = [];
-    for (const field of fields) {
-        items.push({ id: getId(), field });
+    interface Props {
+        onUpdate?: (value: string[]) => void;
+        fields: string[];
     }
+
+    let { onUpdate, fields }: Props = $props();
+
+    type DraggableField = { id: string; field: string };
+    let items: DraggableField[] = $state(untrack(() => fields.map((field) => ({ id: getId(), field }))));
     const flipDurationMs = 300;
     function handleDndConsider(e: CustomEvent<{ items: DraggableField[] }>) {
         items = e.detail.items;
     }
     function handleDndFinalize(e: CustomEvent<{ items: DraggableField[] }>) {
         items = e.detail.items;
-        dispatch(
-            "update",
-            items.map((i) => i.field)
+        onUpdate?.(items.map((i) => i.field)
         );
     }
     const fieldSetting = (node: HTMLElement, draggable: DraggableField) => {
@@ -28,9 +30,7 @@
         new Setting(node).setName(field).addExtraButton((b) =>
             b.setIcon("trash").onClick(() => {
                 items = items.filter((i) => i.id != id);
-                dispatch(
-                    "update",
-                    items.map((i) => i.field)
+                onUpdate?.(items.map((i) => i.field)
                 );
             })
         );
@@ -39,14 +39,14 @@
 </script>
 
 <section
-    use:dndzone={{ items, flipDurationMs, dropFromOthersDisabled: true, type }}
-    on:consider={handleDndConsider}
-    on:finalize={handleDndFinalize}
+    {@attach fromAction(dndzone, () => ({ items, flipDurationMs, dropFromOthersDisabled: true, type }))}
+    onconsider={handleDndConsider}
+    onfinalize={handleDndFinalize}
     class="draggable-fields"
 >
     {#each items.filter(({ id }) => id != SHADOW_PLACEHOLDER_ITEM_ID) as item (item.id)}
         <div animate:flip={{ duration: flipDurationMs }}>
-            <div use:fieldSetting={item} class="draggable-field" />
+            <div {@attach fromAction(fieldSetting, () => (item))} class="draggable-field"></div>
         </div>
     {/each}
 </section>

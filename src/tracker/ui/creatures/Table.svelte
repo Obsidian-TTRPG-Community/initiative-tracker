@@ -1,11 +1,14 @@
 <script lang="ts">
-    import { ExtraButtonComponent, setIcon } from "obsidian";
+    import { fromAction } from "svelte/attachments";
+    import { stopPropagation, preventDefault } from 'svelte/legacy';
+
+    import { setIcon } from "obsidian";
 
     import CreatureTemplate from "./Creature.svelte";
 
     import { AC, DICE, HP } from "src/utils";
     import type { Creature } from "src/utils/creature";
-    import { createEventDispatcher } from "svelte";
+
     import { dndzone } from "svelte-dnd-action";
     import { flip } from "svelte/animate";
     import { showCreatureMenu } from "./creature-menu";
@@ -15,13 +18,11 @@
     import { getContext } from "svelte";
 
     const plugin = getContext<InitiativeTracker>("plugin");
-    const { state, ordered, dragEnabled, data } = tracker;
+    const { state: inCombat, ordered, dragEnabled, data } = tracker;
 
     const dragItems = (creatures: Creature[]) => creatures.map((creature) => ({ creature, id: creature.id }));
-    $: items = dragItems($ordered);
-    $: showBaseColorColumn = $data?.showBaseColorColumn ?? true;
-
-    const dispatch = createEventDispatcher();
+    let items = $derived(dragItems($ordered));
+    let showBaseColorColumn = $derived($data?.showBaseColorColumn ?? true);
 
     const hpIcon = (node: HTMLElement) => {
         setIcon(node, HP);
@@ -46,19 +47,10 @@
     }
 
     const diceIcon = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon(DICE);
+        setIcon(node, DICE);
     };
     const dragLockIcon = (node: HTMLElement, locked: boolean) => {
-        const button = new ExtraButtonComponent(node);
-        const update = (isLocked: boolean) => {
-            button
-                .setIcon(isLocked ? "lock" : "unlock")
-                .setTooltip(
-                    isLocked
-                        ? "Unlock creature order"
-                        : "Lock creature order"
-                );
-        };
+        const update = (isLocked: boolean) => setIcon(node, isLocked ? "lock" : "unlock");
         update(locked);
         return { update };
     };
@@ -67,8 +59,15 @@
         plugin.data.dragEnabled = $dragEnabled;
         await plugin.saveSettings();
     };
+    interface Props {
+        onEdit?: (value: Creature) => void;
+        onOpenCombatant?: (value: { creature: Creature; newLeaf: boolean }) => void;
+    }
+    let { onEdit, onOpenCombatant }: Props = $props();
+    const reorderHint = $props.id();
 </script>
 
+<span id={reorderHint} hidden>Press Space, use the arrow keys to reorder, then press Space again.</span>
 <table class="initiative-tracker-table">
     <colgroup>
         {#if showBaseColorColumn}
@@ -86,36 +85,33 @@
                     <th class="icon-header">
                         <div
                             class="table-header-button"
-                            use:baseColorIcon
+                            {@attach fromAction(baseColorIcon)}
                             title="Mini Colour Indicator"
-                            aria-label="Mini Colour Indicator"
-                        />
+                            aria-label="Mini Colour Indicator"></div>
                     </th>
                 {/if}
                 <th class="icon-header">
-                    <div
+                    <button type="button"
                         class="table-header-button"
-                        use:diceIcon
+                        {@attach fromAction(diceIcon)}
                         aria-label="Re-Roll Initiatives"
-                        on:click={() => tracker.roll(plugin)}
-                    />
+                        onclick={() => tracker.roll(plugin)}></button>
                 </th>
                 <th class="left">
                     <div class="name-header">
                         <span>Name</span>
-                        <div
+                        <button type="button" aria-label={$dragEnabled ? "Lock creature order" : "Unlock creature order"}
                             class="table-header-button inline-drag-lock"
-                            use:dragLockIcon={!$dragEnabled}
-                            on:click|stopPropagation={toggleDragLock}
-                        />
+                            {@attach fromAction(dragLockIcon, () => (!$dragEnabled))}
+                            onclick={stopPropagation(toggleDragLock)}></button>
                     </div>
                 </th>
-                <th use:hpIcon class="center" />
-                <th use:acIcon class="center" />
+                <th {@attach fromAction(hpIcon)} class="center"></th>
+                <th {@attach fromAction(acIcon)} class="center"></th>
             </tr>
         </thead>
         <tbody
-            use:dndzone={{
+            {@attach fromAction(dndzone, () => ({
                 items,
                 flipDurationMs,
                 dropTargetStyle: {},
@@ -125,42 +121,40 @@
                 zoneTabIndex: -1,
                 zoneItemTabIndex: $dragEnabled ? 0 : -1,
                 dragDisabled: !$dragEnabled
-            }}
-            on:consider={handleDndConsider}
-            on:finalize={handleDndFinalize}
+            }))}
+            onconsider={handleDndConsider}
+            onfinalize={handleDndFinalize}
         >
             {#each items as { creature, id } (id)}
                 <tr
-                    class="draggable initiative-tracker-creature"
-                    class:disabled={!creature.enabled}
-                    class:active={$state && creature.active}
-                    class:viewing={creature.viewing}
-                    class:friendly={creature.friendly}
-                    aria-description={$dragEnabled ? "Press Space, use the arrow keys to reorder, then press Space again." : undefined}
+                    class={["draggable initiative-tracker-creature", { "disabled": !creature.enabled, "active": $inCombat && creature.active, "viewing": creature.viewing, "friendly": creature.friendly }]}
+
+                    aria-describedby={$dragEnabled ? reorderHint : undefined}
                     animate:flip={{ duration: flipDurationMs }}
                     data-hp={creature.hp}
                     data-hp-max={creature.current_max}
                     data-hp-percent={Math.round(
                         creature.max ? ((creature.hp ?? 0) / creature.max) * 100 : 0
                     )}
-                    on:click={(e) => {
-                        dispatch("open-combatant", { creature, newLeaf: e.ctrlKey || e.metaKey });
+                    onclick={(e) => {
+                        if ((e.target as Element).closest(".statuses")) return;
+                        onOpenCombatant?.({ creature, newLeaf: e.ctrlKey || e.metaKey });
                         e.stopPropagation();
                     }}
-                    on:contextmenu|preventDefault|stopPropagation={(evt) => {
+                    oncontextmenu={stopPropagation(preventDefault((evt) => {
                         showCreatureMenu(
                             creature,
-                            () => dispatch("edit", creature),
+                            () => onEdit?.(creature),
                             evt,
                             evt.view?.document
                         );
-                    }}
+                    }))}
                 >
                     <CreatureTemplate
                         {creature}
                         {showBaseColorColumn}
-                        on:edit
-                        on:open-combatant
+                        {onEdit}
+                        {onOpenCombatant}
                     />
                 </tr>
             {/each}

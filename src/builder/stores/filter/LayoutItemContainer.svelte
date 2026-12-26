@@ -1,24 +1,26 @@
 <script lang="ts">
-    import { ExtraButtonComponent, setIcon, type App } from "obsidian";
+    import { fromAction } from "svelte/attachments";
+    import { setIcon, type App } from "obsidian";
     import {
         type BuiltFilterStore,
         FilterType
     } from "src/builder/stores/filter/filter";
-    import { createEventDispatcher, getContext } from "svelte";
+    import { getContext } from "svelte";
     import { EditFilterModal } from "./filters-modal";
-
-    const dispatch = createEventDispatcher<{
-        edit: null;
-        deleted: string;
-    }>();
 
     const filterStore = getContext<BuiltFilterStore>("filterStore");
     const ownerApp = getContext<App>("initiative-tracker-modal-app");
     const { filters } = filterStore;
 
-    export let id: string;
+    interface Props {
+        onEdit?: () => void;
+        onDeleted?: (value: string) => void;
+        id: string;
+    }
 
-    $: filter = $filters.get(id)?.filter;
+    let { onEdit, onDeleted, id }: Props = $props();
+
+    let filter = $derived($filters.get(id)?.filter);
     const getIcon = (node: HTMLElement) => {
         switch (filter?.type) {
             case FilterType.Range:
@@ -30,7 +32,7 @@
         }
     };
     const edit = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("pencil");
+        setIcon(node, "pencil");
     };
     const handleEdit = () => {
         if (!filter) return;
@@ -39,12 +41,12 @@
         modal.onClose = () => {
             if (modal.canceled) return;
             filterStore.update(filter.id, modal.filter);
-            dispatch("edit");
+            onEdit?.();
         };
         modal.open();
     };
     const trash = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("trash");
+        setIcon(node, "trash");
     };
     const warn = (node: HTMLElement) => {
         setIcon(node, "alert-triangle");
@@ -58,19 +60,19 @@
     {#if filter}
     <div class="filter">
         <div class="name-container">
-            <div class="icon" use:getIcon />
+            <div class="icon" {@attach fromAction(getIcon)}></div>
             <div class="text"><span>{filter.text}</span></div>
         </div>
         <div>
             <small
                 ><em class="description-container">
                     {#if filter.derive}
-                        <div class="icon" use:derivedIcon />
+                        <div class="icon" {@attach fromAction(derivedIcon)}></div>
                     {/if}
                     {#if filter.fields.length}
                         {filter.fields.join(", ")}
                     {:else}
-                        <div use:warn class="warning-icon icon" />
+                        <div {@attach fromAction(warn)} class="warning-icon icon"></div>
                         <span class="warning-icon">No fields</span>
                     {/if}
                 </em>
@@ -78,12 +80,12 @@
         </div>
     </div>
     <div class="context">
-        <div use:edit class="icon" on:click={() => handleEdit()} />
-        <div use:trash class="icon" on:click={() => dispatch("deleted", id)} />
+        <button type="button" aria-label={`Edit ${filter.text}`} {@attach fromAction(edit)} class="icon" onclick={() => handleEdit()}></button>
+        <button type="button" aria-label={`Remove ${filter.text}`} {@attach fromAction(trash)} class="icon" onclick={() => onDeleted?.(id)}></button>
     </div>
     {:else}
         <span>Missing filter</span>
-        <button type="button" on:click={() => dispatch("deleted", id)}>Remove</button>
+        <button type="button" onclick={() => onDeleted?.(id)}>Remove</button>
     {/if}
 </div>
 

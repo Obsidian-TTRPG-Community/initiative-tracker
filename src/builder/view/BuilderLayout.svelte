@@ -1,13 +1,18 @@
 <script lang="ts">
     import Encounter from "./encounter/Encounter.svelte";
     import Party from "./party/Party.svelte";
+    interface Props {
+        children?: import('svelte').Snippet;
+    }
+
+    let { children }: Props = $props();
 </script>
 
 <div class="builder-width">
     <div class="builder-layout">
         <div class="encounter"><Encounter /></div>
         <div class="party"><Party /></div>
-        <div class="bestiary"><slot /></div>
+        <div class="bestiary">{@render children?.()}</div>
     </div>
 </div>
 

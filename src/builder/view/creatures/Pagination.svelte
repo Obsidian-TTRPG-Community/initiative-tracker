@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+
+
     import {
         debounce,
         DropdownComponent,
@@ -6,13 +9,18 @@
         Menu,
         TextComponent
     } from "obsidian";
-    import { createEventDispatcher } from "svelte";
 
-    export let slice: number;
-    export let page: number;
-    export let pages: number;
+    interface Props {
+        onSlice?: (value: number) => void;
+        onPrevious?: () => void;
+        onNext?: () => void;
+        onPage?: (value: number) => void;
+        slice: number;
+        page: number;
+        pages: number;
+    }
 
-    const dispatch = createEventDispatcher();
+    let { onSlice, onPrevious, onNext, onPage, slice, page, pages }: Props = $props();
 
     const slicer = (node: HTMLElement) => {
         new DropdownComponent(node)
@@ -24,49 +32,49 @@
                 "200": "200"
             })
             .setValue(`${slice}`)
-            .onChange((v) => dispatch("slice", Number(v)));
+            .onChange((v) => onSlice?.(Number(v)));
     };
-    let prev: ExtraButtonComponent;
+    let prev: ExtraButtonComponent = $state();
     const previous = (node: HTMLElement) => {
         prev = new ExtraButtonComponent(node)
             .setIcon("chevron-left")
             .setDisabled(page == 1)
             .onClick(() => {
-                dispatch("previous");
+                onPrevious?.();
             });
     };
-    let nex: ExtraButtonComponent;
+    let nex: ExtraButtonComponent = $state();
     const next = (node: HTMLElement) => {
         nex = new ExtraButtonComponent(node)
             .setIcon("chevron-right")
             .setDisabled(page == pages)
             .onClick(() => {
-                dispatch("next");
+                onNext?.();
             });
     };
 
-    $: keys = [...Array(pages).keys()].map((k) => k + 1);
+    let keys = $derived([...Array(pages).keys()].map((k) => k + 1));
 
     const paginationMenu = (evt: MouseEvent) => {
         const menu = new Menu();
         for (const number of keys) {
             menu.addItem((item) => {
                 item.setTitle(`${number}`).onClick(() => {
-                    dispatch("page", number);
+                    onPage?.(number);
                 });
             });
         }
         menu.showAtMouseEvent(evt);
     };
 
-    $: {
+    $effect.pre(() => {
         if (nex && prev) {
             nex.setDisabled(page == pages);
             prev.setDisabled(page == 1);
         }
-    }
+    });
 
-    $: displayed = keys.reduce((a, c) => {
+    let displayed = $derived(keys.reduce((a, c) => {
         if (c == 1) {
             a.push(c);
         } else if (page == 1 && (c == 2 || c == 3)) {
@@ -82,32 +90,32 @@
             a.push(null);
         }
         return a;
-    }, []);
+    }, []));
 </script>
 
 <div class="pagination">
     <div class="slicer">
-        <div use:slicer />
+        <div {@attach fromAction(slicer)}></div>
         <span>per page</span>
     </div>
     <div class="paginated-container">
-        <div class="previous" use:previous />
+        <div class="previous" {@attach fromAction(previous)}></div>
         <div class="paginated">
             {#each displayed as num}
                 {#if num == null}
-                    <span on:click={(evt) => paginationMenu(evt)}>...</span>
+                    <button type="button" class="clickable-icon" aria-label="Choose page" onclick={(evt) => paginationMenu(evt)}>...</button>
                 {:else}
-                    <span
-                        class="clickable-icon"
-                        class:active={num == page}
-                        on:click={() => dispatch("page", num)}
+                    <button type="button"
+                        class={["clickable-icon", { "active": num == page }]}
+
+                        onclick={() => onPage?.(num)}
                     >
                         {num}
-                    </span>
+                    </button>
                 {/if}
             {/each}
         </div>
-        <div class="next" use:next />
+        <div class="next" {@attach fromAction(next)}></div>
     </div>
 </div>
 

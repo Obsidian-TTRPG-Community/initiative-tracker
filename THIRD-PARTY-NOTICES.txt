@@ -1,6 +1,7 @@
-Third-party artwork and components shipped with Initiative Tracker Community Edition.
+Historical notices for Svelte MultiSelect and its bundled artwork.
+The current bestiary filter uses native controls.
 
-Svelte MultiSelect 11.5.1 (bestiary filter component)
+Svelte MultiSelect (former bestiary filter component)
 https://github.com/janosh/svelte-multiselect
 
 MIT License

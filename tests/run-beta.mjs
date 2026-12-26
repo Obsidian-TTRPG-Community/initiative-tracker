@@ -17,12 +17,12 @@ const root = process.cwd();
 const out = path.join(root, "dist/beta-qa");
 await mkdir(out, { recursive: true });
 await build({
-    stdin: { contents: 'import Harness from "./tests/BetaHarness.svelte"; new Harness({target:document.body});', resolveDir: root },
+    stdin: { contents: 'import Harness from "./tests/BetaHarness.svelte"; import { mount } from "svelte"; mount(Harness, {target:document.body});', resolveDir: root },
     outfile: path.join(out, "harness.js"), bundle: true, format: "iife", platform: "browser",
     plugins: [{ name: "obsidian-test-host", setup(builder) {
         builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: path.join(root, "tests/obsidian-stub.ts") }));
         builder.onResolve({ filter: /^src\/utils\/suggester$/ }, () => ({ path: path.join(root, "tests/suggester-stub.ts") }));
-    } }, filterValidator, sveltePlugin({ preprocess: sveltePreprocess(), compilerOptions: { css: "injected", compatibility: { componentApi: 4 } }, filterWarnings: () => false })]
+    } }, filterValidator, sveltePlugin({ preprocess: sveltePreprocess(), compilerOptions: { css: "injected" } })]
 });
 const styles = await readFile(path.join(root, "styles.css"), "utf8");
 const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
@@ -254,6 +254,56 @@ try {
     await page.getByTitle("Remove dragon", { exact: true }).click();
     assert.deepEqual(JSON.parse(await page.locator("output").innerText()), []);
     check("bestiary options bind a keyboard selection and clear it through the real control");
+    await filterInput.click();
+    await page.getByRole("option", { name: "beast" }).click();
+    await page.getByRole("option", { name: "dragon" }).click();
+    assert.deepEqual(JSON.parse(await page.locator("output").innerText()), ["beast", "dragon"]);
+    await filterInput.press("Escape");
+    assert.equal(await filterInput.getAttribute("aria-expanded"), "false");
+    await page.getByRole("button", { name: "Remove all" }).click();
+    assert.deepEqual(JSON.parse(await page.locator("output").innerText()), []);
+    check("multiple bestiary choices survive dismissal and can be cleared together");
+    const sliders = page.getByRole("slider");
+    await sliders.first().press("ArrowRight");
+    await sliders.last().press("ArrowLeft");
+    const fields = page.getByRole("spinbutton");
+    assert.deepEqual(await fields.evaluateAll(nodes => nodes.map(n => n.value)), ["1","29"]);
+    await fields.first().fill("5");
+    assert.equal(await sliders.first().inputValue(), "5");
+    check("keyboard range controls update both numeric bounds and reflect direct edits");
+    await filterInput.fill("und");
+    await page.evaluate(() => fixture.refreshOptions([{ name: "Wight", type: "undead" }]));
+    assert.equal(await filterInput.inputValue(), "und");
+    assert.equal(await page.getByRole("option", { name: "undead" }).count(), 1);
+    await filterInput.press("Enter");
+    assert.deepEqual(JSON.parse(await page.locator("output").innerText()), ["undead"]);
+    check("an open bestiary picker keeps its search and offers newly indexed types");
+    const phone = await browser.newPage({hasTouch:true,viewport:{width:360,height:640}});
+    await phone.goto(`http://127.0.0.1:${server.address().port}/?filter-control`);
+    await phone.getByPlaceholder("Type", {exact:true}).tap();
+    await phone.getByRole("option", {name:"dragon"}).tap();
+    assert.equal(await phone.locator("output").innerText(), '["dragon"]');
+    await phone.getByTitle("Remove dragon").tap();
+    assert.equal(await phone.locator("output").innerText(), "[]");
+    await phone.close();
+    check("touch can add and remove a bestiary option in a phone viewport");
+    await page.goto(`http://127.0.0.1:${server.address().port}/?tracker-drawer`);
+    await page.evaluate(() => fixture.tracker.updateCreatures({creature:fixture.first,change:{hp:-7}}));
+    assert.match(await hp(1).innerText(), /23\s*\/\s*30/);
+    await page.evaluate(() => fixture.tracker.updateCreatures({creature:fixture.first,change:{hp:2}}));
+    assert.match(await hp(1).innerText(), /25\s*\/\s*30/);
+    check("the mounted tracker reflects repeated HP changes on the same combatant");
+    await page.evaluate(() => fixture.tracker.updateCreatures({
+        creature: fixture.first, change: { status: [{ name: "Drained", hasAmount: true, amount: 2 }] }
+    }));
+    const status = page.locator(".initiative-tracker-creature .statuses").filter({ hasText: "Drained" });
+    assert.equal(await status.count(), 1);
+    assert.equal(await status.locator(".amount span").innerText(), "2");
+    await status.getByRole("button", { name: "Increase Drained" }).click();
+    assert.equal(await status.locator(".amount span").innerText(), "3");
+    await status.getByRole("button", { name: "Remove Drained" }).click();
+    assert.equal(await status.count(), 0);
+    check("adding, adjusting and removing a condition updates its mounted combatant");
     assert.deepEqual(errors,[]); check("no browser runtime errors");
     console.log(`${checks} beta interaction checks passed. Screenshots: ${out}`);
 } catch (error) {

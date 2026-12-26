@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { tooltip, accessibleName } from "src/ui/tooltip";
     import { setIcon } from "obsidian";
     import { getContext } from "svelte";
@@ -10,8 +11,7 @@
     const { party, generics, levels, trackerCount } = players;
     const plugin = getContext("plugin");
     const { data } = tracker;
-    $: parties = $data?.parties ?? plugin.data.parties;
-    let open = plugin.data.builder.showParty ?? true;
+    let open = $state(plugin.data.builder.showParty ?? true);
     const playerEntry = (player: Creature) => ({
         ...player.toJSON(),
         isPlayer: true as const, enabled: true, count: 1
@@ -20,10 +20,6 @@
     if (!get(players).length) {
         players.switchParty(partyMembers(plugin.data.defaultParty));
     }
-    $: namedKeys = new Set($party.map(playerIdentity));
-    $: selectedParty = parties.find((entry) => entry.players.length === namedKeys.size &&
-        entry.players.every((name) => namedKeys.has(playerIdentity({ name }))))?.name ?? "";
-    $: availablePlayers = getAvailable($data, namedKeys);
     function getAvailable(_settings: unknown, included: Set<string>) {
         return [...plugin.players.keys()].filter((name) => !included.has(playerIdentity({name}))).sort((a,b) => a.localeCompare(b));
     }
@@ -41,22 +37,27 @@
     };
     const add = () => players.add({ isPlayer: false, level: 1, count: 1, enabled: true, includeInTracker: false });
     const icon = (node: HTMLElement, name: string) => setIcon(node, name);
+    let parties = $derived($data?.parties ?? plugin.data.parties);
+    let namedKeys = $derived(new Set($party.map(playerIdentity)));
+    let selectedParty = $derived(parties.find((entry) => entry.players.length === namedKeys.size &&
+        entry.players.every((name) => namedKeys.has(playerIdentity({ name }))))?.name ?? "");
+    let availablePlayers = $derived(getAvailable($data, namedKeys));
 </script>
 
-<section class="builder-party" use:accessibleName={"Encounter party"}>
-    <details class="party-panel" bind:open on:toggle={rememberOpen}>
+<section class="builder-party" {@attach fromAction(accessibleName, () => ("Encounter party"))}>
+    <details class="party-panel" bind:open ontoggle={rememberOpen}>
         <summary>
             <h3 class="builder-section-heading">Party</h3>
             <span class="party-count">{$trackerCount} in tracker{#if $trackerCount !== $levels.length}{` · `}{$levels.length} for difficulty{/if}</span>
-            <span class="chevron" class:expanded={open} use:icon={"chevron-right"} aria-hidden="true" />
+            <span class={["chevron", { "expanded": open }]}  {@attach fromAction(icon, () => ("chevron-right"))} aria-hidden="true"></span>
         </summary>
         <div class="party-content">
             {#if parties.length}
                 <label class="party-selector">
                     <span>Saved party</span>
                     <select value={selectedParty}
-                        use:tooltip={{ text: "Choose named characters from a saved party. Any unnamed player groups stay in place.", label: "Select a party" }}
-                        on:change={(event) => players.switchParty(event.currentTarget.value ? partyMembers(event.currentTarget.value) : [])}>
+                        {@attach fromAction(tooltip, () => ({ text: "Choose named characters from a saved party. Any unnamed player groups stay in place.", label: "Select a party" }))}
+                        onchange={(event) => players.switchParty(event.currentTarget.value ? partyMembers(event.currentTarget.value) : [])}>
                         <option value="">{$party.length && !selectedParty ? 'Custom roster' : 'No saved party'}</option>
                         {#each parties as entry}<option value={entry.name}>{entry.name}</option>{/each}
                     </select>
@@ -64,35 +65,35 @@
             {/if}
             <div class="players">
                 {#each $party as player (playerIdentity(player))}
-                    <div class="player-card named-player" class:excluded={!player.enabled}>
+                    <div class={["player-card named-player", { "excluded": !player.enabled }]} >
                         <label class="named-include">
                             <input type="checkbox" checked={player.enabled} aria-label={`Include ${player.name} in this encounter`}
-                                on:change={() => players.toggleEnabled(player)} />
+                                onchange={() => players.toggleEnabled(player)} />
                             <span class="player-name">{player.name}</span>
                         </label>
                         <span class="level-badge">{player.level ? `Level ${player.level}` : 'Set level in settings'}</span>
-                        <button type="button" class="remove-player clickable-icon" use:tooltip={{ text: "Remove from this encounter’s party", label: `Remove ${player.name} from party` }} use:icon={"x"} on:click={() => players.remove(player)} />
+                        <button aria-label={`Remove ${player.name} from party`} type="button" class="remove-player clickable-icon" {@attach fromAction(tooltip, () => ({ text: "Remove from this encounter’s party", label: `Remove ${player.name} from party` }))} {@attach fromAction(icon, () => ("x"))} onclick={() => players.remove(player)}></button>
                     </div>
                 {/each}
                 {#each $generics as player, index}
-                    <div class="player-card generic-player" class:excluded={!player.enabled}>
+                    <div class={["player-card generic-player", { "excluded": !player.enabled }]} >
                         <input type="checkbox" checked={player.enabled}
-                            use:tooltip={{ text: "Count this group towards difficulty and any temporary tracker places.", label: player.enabled ? "Exclude from encounter difficulty" : "Include in encounter difficulty" }}
-                            on:change={() => players.toggleEnabled(player)} />
+                            {@attach fromAction(tooltip, () => ({ text: "Count this group towards difficulty and any temporary tracker places.", label: player.enabled ? "Exclude from encounter difficulty" : "Include in encounter difficulty" }))}
+                            onchange={() => players.toggleEnabled(player)} />
                         <label class="number-field"><span>Players</span>
                             <input type="number" value={player.count} min="1" step="1"
-                                use:tooltip={{ text: "How many players of this level to include in the difficulty calculation.", label: `Number of players in group ${index + 1}` }}
-                                on:input={(event) => players.set(player, Number(event.currentTarget.value))} />
+                                {@attach fromAction(tooltip, () => ({ text: "How many players of this level to include in the difficulty calculation.", label: `Number of players in group ${index + 1}` }))}
+                                oninput={(event) => players.set(player, Number(event.currentTarget.value))} />
                         </label>
                         <label class="number-field"><span>Level</span>
                             <input type="number" value={player.level} min="1" step="1"
-                                use:tooltip={{ text: "Level of each player in this group.", label: `Level of player group ${index + 1}` }}
-                                on:input={(event) => players.setLevel(player, Number(event.currentTarget.value))} />
+                                {@attach fromAction(tooltip, () => ({ text: "Level of each player in this group.", label: `Level of player group ${index + 1}` }))}
+                                oninput={(event) => players.setLevel(player, Number(event.currentTarget.value))} />
                         </label>
-                        <button type="button" class="remove-player clickable-icon"
-                            use:tooltip={{ text: "Remove this group of unnamed players.", label: "Remove this player group" }} use:icon={"x"} on:click={() => players.remove(player)} />
+                        <button aria-label={"Remove this player group"} type="button" class="remove-player clickable-icon"
+                            {@attach fromAction(tooltip, () => ({ text: "Remove this group of unnamed players.", label: "Remove this player group" }))} {@attach fromAction(icon, () => ("x"))} onclick={() => players.remove(player)}></button>
                         <label class="placeholder-control">
-                            <input type="checkbox" checked={player.includeInTracker !== false} on:change={(event) => players.setTrackerInclusion(player, event.currentTarget.checked)} />
+                            <input type="checkbox" checked={player.includeInTracker !== false} onchange={(event) => players.setTrackerInclusion(player, event.currentTarget.checked)} />
                             Add temporary players to tracker
                         </label>
                     </div>
@@ -100,14 +101,14 @@
             </div>
             {#if !$players.length}<p class="empty-party">Choose who is playing, or add a planning group for the difficulty calculation.</p>{/if}
             {#if availablePlayers.length}
-                <select class="add-saved" aria-label="Add a saved player" on:change={addPlayer}>
+                <select class="add-saved" aria-label="Add a saved player" onchange={addPlayer}>
                     <option value="">Add a saved player…</option>
                     {#each availablePlayers as name}<option value={name}>{name}</option>{/each}
                 </select>
             {/if}
             <button type="button" class="add-players"
-                use:tooltip={{ text: "Add a group of players at the same level for encounter planning.", label: "Add planning group" }} on:click={add}>
-                <span use:icon={"plus"} aria-hidden="true" /> Add planning group
+                {@attach fromAction(tooltip, () => ({ text: "Add a group of players at the same level for encounter planning.", label: "Add planning group" }))} onclick={add}>
+                <span {@attach fromAction(icon, () => ("plus"))} aria-hidden="true"></span> Add planning group
             </button>
         </div>
     </details>
@@ -141,5 +142,5 @@
     .empty-party { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
     .placeholder-control { grid-column:2 / -1; display:flex; align-items:center; gap:0.45rem; font-size:var(--font-ui-smaller); }
     .add-saved { width:100%; }
-    @media (pointer:coarse) { .player-card label:has(input[type=checkbox]) { min-height:44px; } }
+    @media (pointer:coarse) { .player-card label:has(:global(input[type=checkbox])) { min-height:44px; } }
 </style>

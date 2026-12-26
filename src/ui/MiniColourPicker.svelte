@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+    import { stopPropagation } from 'svelte/legacy';
+
     import { tooltip, accessibleName } from "src/ui/tooltip";
     import { setIcon } from "obsidian";
     import { getContext, tick } from "svelte";
@@ -6,19 +9,23 @@
     import { recentColours } from "src/utils/recent-colours";
     import { popover } from "src/tracker/ui/popover";
 
-    export let colour: string | undefined = undefined;
-    export let label = "Mini Colour Indicator";
-    export let onChange: (colour: string | null) => void;
+    interface Props {
+        colour?: string | undefined;
+        label?: string;
+        onChange: (colour: string | null) => void;
+    }
+
+    let { colour = undefined, label = "Mini Colour Indicator", onChange }: Props = $props();
 
     const plugin = getContext<InitiativeTracker>("plugin");
-    let recent: string[] = [];
+    let recent: string[] = $state([]);
 
-    let open = false;
-    let anchor: HTMLButtonElement;
-    let hue = 0;
-    let saturation = 0;
-    let value = 0.5;
-    let draft = "#808080";
+    let open = $state(false);
+    let anchor: HTMLButtonElement = $state();
+    let hue = $state(0);
+    let saturation = $state(0);
+    let value = $state(0.5);
+    let draft = $state("#808080");
 
     const clamp = (number: number) => Math.min(1, Math.max(0, number));
 
@@ -99,6 +106,22 @@
         updateDraft();
     }
 
+    function adjustColour(event: KeyboardEvent) {
+        const step = event.shiftKey ? 0.1 : 0.01;
+        switch (event.key) {
+            case "ArrowLeft": saturation = clamp(saturation - step); break;
+            case "ArrowRight": saturation = clamp(saturation + step); break;
+            case "ArrowDown": value = clamp(value - step); break;
+            case "ArrowUp": value = clamp(value + step); break;
+            case "Home": value = 0; break;
+            case "End": value = 1; break;
+            default: return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        updateDraft();
+    }
+
     function beginSaturationAndValue(evt: PointerEvent) {
         evt.preventDefault();
         (evt.currentTarget as HTMLElement).setPointerCapture(evt.pointerId);
@@ -137,44 +160,45 @@
 </script>
 
 <div class="base-colour-picker">
-    <button
+    <button aria-label={label}
         bind:this={anchor}
         type="button"
-        class="base-colour-swatch"
-        class:unset={!colour}
+        class={["base-colour-swatch", { "unset": !colour }]}
+
         style:background-color={colour ?? "transparent"}
-        use:tooltip={{ text: colour
+        {@attach fromAction(tooltip, () => ({ text: colour
             ? `${label}: ${colour}. Click to change or remove.`
-            : `${label}: no colour. Click to choose.`, label: label }}
+            : `${label}: no colour. Click to choose.`, label: label }))}
 
         aria-haspopup="dialog"
         aria-expanded={open}
-        on:pointerdown|stopPropagation
-        on:click|stopPropagation={openPicker}
-    />
+        onpointerdown={(event) => event.stopPropagation()}
+        onclick={stopPropagation(openPicker)}></button>
 
     {#if open}
         <div
             class="picker coz-mini-colour-popover"
-            role="dialog"
-            use:accessibleName={"Mini Colour Indicator picker"}
-            use:popover={{ anchor, close: () => (open = false) }}
-            on:pointerdown|stopPropagation
-            on:click|stopPropagation
-            on:contextmenu|stopPropagation
+            role="dialog" tabindex="-1"
+            {@attach fromAction(accessibleName, () => ("Mini Colour Indicator picker"))}
+            {@attach fromAction(popover, () => ({ anchor, close: () => (open = false) }))}
+            onpointerdown={(event) => event.stopPropagation()}
+            onkeydown={(event) => { if (event.key === "Escape") { event.stopPropagation(); open = false; anchor.focus(); } }}
+            oncontextmenu={(event) => event.stopPropagation()}
         >
             <div
-                class="saturation-value"
+                class="saturation-value" role="slider" tabindex="0"
+                aria-label="Brightness, left and right adjust saturation" aria-valuemin="0" aria-valuemax="100"
+                aria-valuenow={Math.round(value * 100)} aria-valuetext={`${Math.round(value * 100)}% brightness, ${Math.round(saturation * 100)}% saturation`}
+                onkeydown={adjustColour}
                 style:background={`linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hue}, 100%, 50%))`}
-                on:pointerdown={beginSaturationAndValue}
-                on:pointermove={moveSaturationAndValue}
+                onpointerdown={beginSaturationAndValue}
+                onpointermove={moveSaturationAndValue}
             >
                 <span
                     class="selection"
                     style={`left:${saturation * 100}%; top:${
                         (1 - value) * 100
-                    }%;`}
-                />
+                    }%;`}></span>
             </div>
 
             <input
@@ -184,54 +208,51 @@
                 max="359"
                 value={hue}
                 aria-label="Hue" data-tooltip-classes="coz-initiative-tooltip"
-                on:input={updateHue}
+                oninput={updateHue}
             />
 
             <div class="picker-footer">
                 <span
                     class="preview"
                     style:background-color={draft}
-                    aria-hidden="true"
-                />
+                    aria-hidden="true"></span>
                 <input
                     class="hex"
                     type="text"
                     value={draft}
                     maxlength="7"
                     aria-label="Hex colour" data-tooltip-classes="coz-initiative-tooltip"
-                    on:change={updateHex}
+                    onchange={updateHex}
                 />
-                <button
+                <button aria-label={"Apply colour"}
                     type="button"
                     class="clickable-icon"
-                    use:tooltip={{ text: "Apply colour", label: "Apply colour" }}
+                    {@attach fromAction(tooltip, () => ({ text: "Apply colour", label: "Apply colour" }))}
 
-                    use:checkIcon
-                    on:click={() => apply()}
-                />
-                <button
+                    {@attach fromAction(checkIcon)}
+                    onclick={() => apply()}></button>
+                <button aria-label={"Cancel"}
                     type="button"
                     class="clickable-icon"
-                    use:tooltip={{ text: "Cancel", label: "Cancel" }}
+                    {@attach fromAction(tooltip, () => ({ text: "Cancel", label: "Cancel" }))}
 
-                    use:cancelIcon
-                    on:click={() => (open = false)}
-                />
+                    {@attach fromAction(cancelIcon)}
+                    onclick={() => (open = false)}></button>
             </div>
             {#if recent.length}
                 <div class="recent-colours">
                     <span>Recent colours</span>
                     <div class="recent-swatches">
                         {#each recent as colour}
-                            <button type="button" class="recent-swatch" style:background-color={colour}
-                                use:tooltip={{ text: colour, label: `Use recent colour ${colour}` }}
-                                on:click={() => apply(colour)} />
+                            <button aria-label={`Use recent colour ${colour}`} type="button" class="recent-swatch" style:background-color={colour}
+                                {@attach fromAction(tooltip, () => ({ text: colour, label: `Use recent colour ${colour}` }))}
+                                onclick={() => apply(colour)}></button>
                         {/each}
                     </div>
                 </div>
             {/if}
-            <button type="button" class="clear-colour" on:click={() => apply(null)}>
-                <span class="no-colour-swatch" aria-hidden="true" /> No colour
+            <button type="button" class="clear-colour" onclick={() => apply(null)}>
+                <span class="no-colour-swatch" aria-hidden="true"></span> No colour
             </button>
         </div>
     {/if}

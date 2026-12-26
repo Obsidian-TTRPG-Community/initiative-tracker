@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { preventDefault } from 'svelte/legacy';
+
     import AddCombatant from "../src/tracker/ui/create/AddCombatant.svelte";
     import EncounterLibrary from "../src/ui/EncounterLibrary.svelte";
     import Controls from "../src/tracker/ui/Controls.svelte";
@@ -28,7 +30,7 @@
     import { expandEncounterCreatures } from "../src/encounter/encounter-creatures";
     import { EncounterSuggester } from "../src/encounter/editor-suggestor";
     import { createFilterStore } from "../src/builder/stores/filter/filter";
-    import Options from "../src/builder/view/filters/customs/Options.svelte";
+    import FilterContainer from "../src/builder/view/filters/customs/FilterContainer.svelte";
     import { createTable } from "../src/builder/stores/table/table";
     import BestiaryCreature from "../src/builder/view/creatures/Creature.svelte";
     import { SyncedSettings } from "../src/settings/synced-settings";
@@ -92,9 +94,9 @@
     first.initiative = 15; second.initiative = 10;
     tracker.set([first, second]);
     setContext("plugin", plugin);
-    let showDifficulty = false;
-    let showAdd = false, showPlayer = false;
-    let library: "save" | "load" | null = null;
+    let showDifficulty = $state(false);
+    let showAdd = $state(false), showPlayer = $state(false);
+    let library: "save" | "load" | null = $state(null);
     const setDifficultyScenario = (levels: number[], xp: number, system = "dnd5e-55") => {
         plugin.data.rpgSystem = system;
         tracker.setData(plugin.data);
@@ -114,9 +116,12 @@
             { name: "Scout", type: "beast" }, { name: "Drake", type: "dragon" }
         ]);
         const filters = createFilterStore(source.creatures, plugin);
-        return get(filters.filters).get("ID_DEFAULT_TYPE_FILTER");
+        setContext("filters", filters);
+        (window as any).fixture.refreshOptions = filters.refreshOptions;
+        return get(filters.filters);
     }
-    const typeChoice = filterMode ? typeFilter() : null;
+    const choices = filterMode ? typeFilter() : null;
+    const typeChoice = choices?.get("ID_DEFAULT_TYPE_FILTER");
     const trackerDrawer = new URLSearchParams(location.search).has("tracker-drawer");
     const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
     if (builderMode) {
@@ -145,29 +150,30 @@
 
 <main class="obsidian-initiative-tracker">
     {#if filterMode}
-        <Options filter={typeChoice} />
+        <FilterContainer layout={{ type: "filter", id: "ID_DEFAULT_TYPE_FILTER" }} />
         <output>{JSON.stringify($typeChoice)}</output>
+        <FilterContainer layout={{ type: "filter", id: "ID_DEFAULT_CR_FILTER" }} />
     {:else if builderMode}
         <div class="builder-fixture initiative-tracker encounter-builder markdown-rendered">
             <h2>Encounter Builder Beta</h2>
             <BuilderLayout>
-            <button on:click={() => encounter.add(catalogueGoblin)}>Add Goblin from bestiary</button>
+            <button onclick={() => encounter.add(catalogueGoblin)}>Add Goblin from bestiary</button>
             <div class="bestiary-test-scroll">
                 <table class="bestiary-test-table"><thead><tr>{#each $headers as header}
-                    <th><button on:click={() => table.sort(header)}>{header.text}</button></th>
+                    <th><button onclick={() => table.sort(header)}>{header.text}</button></th>
                 {/each}</tr></thead><tbody>{#each $bestiary as creature}<BestiaryCreature {creature} />{/each}</tbody></table>
             </div>
             </BuilderLayout>
         </div>
     {:else}
-    <Controls on:save={() => library = 'save'} on:load={() => library = 'load'} on:add-creatures={() => showAdd = true} />
+    <Controls onSave={() => library = 'save'} onLoad={() => library = 'load'} onAddCreatures={() => showAdd = true} />
     {#if showDifficulty}<Metadata />{:else}<h2>Initiative Tracker Beta</h2>{/if}
     {#if trackerDrawer}
-        <TrackerTable on:open-combatant={(event) => plugin.openCombatant(event.detail.creature)} />
+        <TrackerTable onOpenCombatant={(event) => plugin.openCombatant(event.creature)} />
     {:else}
     <table class="initiative-tracker-table"><thead><tr><th>Colour</th><th>Init</th><th>Name</th><th>HP</th><th>AC</th></tr></thead>
         <tbody>{#each $tracker as creature (creature.id)}
-            <tr on:contextmenu|preventDefault={(event) => showCreatureMenu(creature, () => {}, event)}>
+            <tr oncontextmenu={preventDefault((event) => showCreatureMenu(creature, () => {}, event))}>
                 <CreatureRow {creature} />
             </tr>
         {/each}</tbody>
@@ -176,11 +182,11 @@
     {#key $updateSession}<Updating />{/key}
     {#if $quickHealth}{#key $quickHealth}<QuickHealth session={$quickHealth} />{/key}{/if}
     <button class="outside">Outside panel</button>
-    <button on:click={() => showPlayer = !showPlayer}>Test player view</button>
-    {#if showAdd}<div class="test-add"><AddCombatant {plugin} on:close={() => showAdd = false} /></div>{/if}
+    <button onclick={() => showPlayer = !showPlayer}>Test player view</button>
+    {#if showAdd}<div class="test-add"><AddCombatant {plugin} onClose={() => showAdd = false} /></div>{/if}
     {#if library}
         <EncounterLibrary mode={library} initialName="" getSnapshot={tracker.getEncounterState}
-            on:cancel={() => library = null} restore={(battle) => tracker.new(plugin, battle, {useSavedRoster:true})} />
+            onCancel={() => library = null} restore={(battle) => tracker.new(plugin, battle, {useSavedRoster:true})} />
     {/if}
     {#if showPlayer}<div class="test-player"><PlayerView /></div>{/if}
     {/if}

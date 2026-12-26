@@ -1,5 +1,12 @@
 // Host adapters only; the beta harness uses the real tracker, creatures, and UI.
 export const Platform = { isMacOS: false, isMobile: false };
+export function debounce<T extends unknown[]>(fn: (...args: T) => void, ms: number) {
+    let timer: ReturnType<typeof setTimeout>;
+    return (...args: T) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), ms);
+    };
+}
 export const setIcon = (node: HTMLElement, icon: string) => {
     node.dataset.icon = icon;
     const shape = icon === "check" ? '<path d="m5 12 4 4 10-10"/>' : '<path d="m6 6 12 12M6 18 18 6"/>';

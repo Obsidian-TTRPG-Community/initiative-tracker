@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+    import { stopPropagation } from 'svelte/legacy';
+
     import { showCreatureMenu } from "./creature-menu";
     import { DEFAULT_UNDEFINED, FRIENDLY, HIDDEN, INITIATIVE_TRACKER_VIEW } from "src/utils";
     import type { Creature } from "src/utils/creature";
@@ -7,16 +10,24 @@
     import Status from "./Status.svelte";
     import { Platform, setIcon } from "obsidian";
     import { tracker } from "../../stores/tracker";
-    import { createEventDispatcher } from "svelte";
 
-    const dispatch = createEventDispatcher();
     const { quickHealth } = tracker;
 
-    export let creature: Creature;
-    export let showBaseColorColumn = true;
-    $: statuses = creature.status;
+    interface Props {
+        onEdit?: (value: Creature) => void;
+        onOpenCombatant?: (value: { creature: Creature; newLeaf: boolean }) => void;
+        creature: Creature;
+        showBaseColorColumn?: boolean;
+    }
 
-    $: name = creature.getName();
+    let { onEdit, onOpenCombatant, creature, showBaseColorColumn = true }: Props = $props();
+    // The tracker mutates the Set and condition amounts in place. Render a
+    // snapshot for each store update, keeping the originals for edit actions.
+    let statuses = $derived(Array.from(creature.status, status => ({
+        status, display: { ...status }
+    })));
+
+    let name = $derived(creature.getName());
     const statblockLink = () => creature.getStatblockLink();
     const hiddenIcon = (div: HTMLElement) => {
         setIcon(div, HIDDEN);
@@ -25,7 +36,7 @@
         setIcon(div, FRIENDLY);
     };
     const actionsIcon = (button: HTMLElement) => setIcon(button, "ellipsis");
-    const edit = () => dispatch("edit", creature);
+    const edit = () => onEdit?.(creature);
     function keyboardMenu(event: KeyboardEvent) {
         if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
         event.preventDefault();
@@ -69,26 +80,26 @@
 </script>
 
 {#if showBaseColorColumn}
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <td class="base-colour-container" on:click|stopPropagation>
+
+    <td class="base-colour-container" onclick={(event) => event.stopPropagation()}>
         <BaseColorPicker {creature} />
     </td>
 {/if}
-<!-- svelte-ignore a11y-click-events-have-key-events -->
+
 <td
-    class="initiative-container"
-    class:first-column={!showBaseColorColumn}
-    on:click={(e) => e.stopPropagation()}
+    class={["initiative-container", { "first-column": !showBaseColorColumn }]}
+
+    onclick={(e) => e.stopPropagation()}
 >
     <Initiative
         initiative={creature.initiative}
         creatureName={name}
         modifier={[creature.modifier].flat().reduce((a, b) => a + b, 0)}
-        on:click={(e) => e.stopPropagation()}
-        on:initiative={(e) => {
+
+        onInitiative={(e) => {
             tracker.updateCreatures({
                 creature,
-                change: { initiative: Number(e.detail) }
+                change: { initiative: Number(e) }
             });
         }}
     />
@@ -96,23 +107,22 @@
 <td class="name-container">
     <div class="identity-line">
         <button type="button" class="name-holder" aria-label={`Open statblock: ${name}`}
-            on:click|stopPropagation={(evt) => dispatch("open-combatant", { creature, newLeaf: evt.ctrlKey || evt.metaKey })}
-            on:mouseenter={tryHover} on:mouseleave={cancelHover} on:keydown={keyboardMenu}>
-            {#if creature.hidden}<span class="centered-icon" use:hiddenIcon aria-hidden="true" />{/if}
-            {#if creature.friendly}<span class="centered-icon" use:friendlyIcon aria-hidden="true" />{/if}
-            <span class="name" class:player={creature.player} class:ally={creature.friendly}>{name}</span>
+            onclick={stopPropagation((evt) => onOpenCombatant?.({ creature, newLeaf: evt.ctrlKey || evt.metaKey }))}
+            onmouseenter={tryHover} onmouseleave={cancelHover} onkeydown={keyboardMenu}>
+            {#if creature.hidden}<span class="centered-icon" {@attach fromAction(hiddenIcon)} aria-hidden="true"></span>{/if}
+            {#if creature.friendly}<span class="centered-icon" {@attach fromAction(friendlyIcon)} aria-hidden="true"></span>{/if}
+            <span class={["name", { "player": creature.player, "ally": creature.friendly }]}  >{name}</span>
         </button>
-        <button type="button" class="creature-actions" class:mobile-actions={Platform.isMobile} aria-label={`Actions for ${name}`} use:actionsIcon
-            on:click|stopPropagation={buttonMenu} />
+        <button type="button" class={["creature-actions", { "mobile-actions": Platform.isMobile }]}  aria-label={`Actions for ${name}`} {@attach fromAction(actionsIcon)}
+            onclick={stopPropagation(buttonMenu)}></button>
     </div>
-    {#if statuses.size}
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <div class="statuses" on:click|stopPropagation>
-            {#each [...statuses] as status}
+    {#if statuses.length}
+        <div class="statuses">
+            {#each statuses as { status, display }}
                 <Status
-                    {status}
-                    on:changeAmount={({ detail }) => tracker.changeCondition(creature, status, detail)}
-                    on:remove={() => tracker.changeCondition(creature, status)}
+                    status={display}
+                    onChangeAmount={(detail) => tracker.changeCondition(creature, status, detail)}
+                    onRemove={() => tracker.changeCondition(creature, status)}
                 />
             {/each}
         </div>
@@ -120,23 +130,22 @@
 </td>
 
 <td
-    class="center hp-container creature-adder"
-    class:mobile={Platform.isMobile}
-    class:health-selected={$quickHealth?.creature === creature}
+    class={["center hp-container creature-adder", { "mobile": Platform.isMobile, "health-selected": $quickHealth?.creature === creature }]}
+
     role="button"
     tabindex="0"
     aria-label={`Adjust health: ${name}`}
     aria-haspopup="dialog"
     aria-expanded={$quickHealth?.creature === creature}
-    on:keydown|stopPropagation={(evt) => {
+    onkeydown={stopPropagation((evt) => {
         if (evt.key === "Enter" || evt.key === " ") {
             evt.preventDefault();
             tracker.openQuickHealth(creature, evt.currentTarget);
         }
-    }}
-    on:click|stopPropagation={(evt) => {
+    })}
+    onclick={stopPropagation((evt) => {
         tracker.openQuickHealth(creature, evt.currentTarget);
-    }}
+    })}
 >
     <div>
         {@html creature.hpDisplay}
@@ -144,14 +153,14 @@
 </td>
 
 <td
-    class="center ac-container creature-adder"
-    class:mobile={Platform.isMobile}
-    on:click|stopPropagation={(evt) => {
+    class={["center ac-container creature-adder", { "mobile": Platform.isMobile }]}
+
+    onclick={stopPropagation((evt) => {
         tracker.openEffect(creature, false, "ac");
-    }}
+    })}
 >
     <div
-        class:dirty-ac={creature.current_ac != creature.ac}
+        class={{ "dirty-ac": creature.current_ac != creature.ac }}
         aria-label={creature.current_ac != creature.ac ? `${creature.ac}` : ""}
     >
         {creature.current_ac ?? DEFAULT_UNDEFINED}

@@ -46,18 +46,12 @@ const parameters = {
     plugins: [
         filterValidator,
         sveltePlugin({
-            compilerOptions: { css: "injected", compatibility: { componentApi: 4 } },
+            compilerOptions: { css: "injected" },
             preprocess: [
                 // Svelte preserves carriage returns in generated template text.
                 { markup: ({ content }) => ({ code: content.replaceAll("\r\n", "\n") }) },
                 sveltePreprocess()
-            ],
-            filterWarnings: (warning) => {
-                if (warning.code.toLowerCase().startsWith("a11y-")) {
-                    return false;
-                }
-                return true;
-            }
+            ]
         })
     ],
     outdir: dir

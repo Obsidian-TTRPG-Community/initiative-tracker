@@ -275,3 +275,16 @@ body {
         transform: /* scale(1) */ rotate(660deg);
     }
 }
+
+/* Clickable creature names retain the surrounding typography. */
+button[data-tracker-text] {
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    height: auto;
+    white-space: normal;
+    padding: 0;
+}
+button[data-tracker-text]:hover { text-decoration: underline; }
