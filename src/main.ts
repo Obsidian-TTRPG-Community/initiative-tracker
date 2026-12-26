@@ -41,7 +41,7 @@ import { API } from "./api/api";
 
 import "@javalent/fantasy-statblocks";
 import type { DiceRollerStack } from "./types/dice-roller";
-import { readable } from "svelte/store";
+import { get, readable } from "svelte/store";
 
 type BestiaryCatalogue = {
     available: boolean;
@@ -615,8 +615,16 @@ export default class InitiativeTracker extends Plugin {
     async startEncounter(state: InitiativeViewState, useSavedRoster = false) {
         this.pendingEncounterStarts++;
         try {
-            // The pane restores the previous battle while it loads. Set the new encounter afterwards.
-            await this.revealTrackerView();
+            // Reveal the existing GM destination before switching, including a
+            // deferred tab that still needs to restore the previous battle.
+            const combat = this.combatLeaf;
+            if (combat) {
+                await this.app.workspace.revealLeaf(combat);
+                if (!(combat.view instanceof CombatView)) throw new Error("Combat view is unavailable");
+                this.app.workspace.setActiveLeaf(combat, { focus: true });
+            } else {
+                await this.revealTrackerView();
+            }
             await this.switchBattle(state, useSavedRoster);
         } catch (error) {
             this.reportFailure("Could not start the encounter. Check the creature list and retry.", error);
@@ -636,6 +644,12 @@ export default class InitiativeTracker extends Plugin {
     readonly combat = new CombatSession();
     private sessionReady = false;
     private changingCombatView = false;
+
+    get combatLeaf() {
+        if (!get(this.combat.docked)) return this.app.workspace.getLeavesOfType(COMBAT_VIEW)[0];
+    }
+
+    get trackerInitialised() { return this.sessionReady; }
 
     private get hasTrackerView() {
         return !!this.view || this.app.workspace.getLeavesOfType(COMBAT_VIEW)

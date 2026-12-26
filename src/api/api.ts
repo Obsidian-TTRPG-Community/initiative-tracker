@@ -73,7 +73,7 @@ export class API {
         } : state;
         // A deferred pane has not yet hydrated the tracker store. Keep the API
         // synchronous and carry over the same PCs a mounted tracker would use.
-        if (encounter && !this.plugin.view && !this.#tracker.getOrderedCreatures().length) {
+        if (encounter && !this.plugin.trackerInitialised && !this.plugin.view && !this.#tracker.getOrderedCreatures().length) {
             const players = this.plugin.data.state?.creatures?.filter(row => row.player)
                 ?? this.plugin.getPlayersForParty(this.plugin.data.defaultParty).map(player => player.toJSON());
             encounter.creatures.push(...players);

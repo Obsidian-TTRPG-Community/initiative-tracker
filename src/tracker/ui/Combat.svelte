@@ -108,7 +108,26 @@
         if (turn && !readingOnly) untrack(jump);
     });
 
-    function follow() { $pinned = null; }
+    // Hand focus back synchronously, only if the control about to disappear
+    // still owns it. A later tick could steal focus from a note or the reader.
+    function retainFocus(selector: string) {
+        const focused = root.ownerDocument.activeElement;
+        if (root.contains(focused) && focused?.closest(selector)) root.focus({ preventScroll: true });
+    }
+    function follow() {
+        retainFocus(".it-follow");
+        $pinned = null;
+    }
+    function closeOptions() {
+        retainFocus(".it-options");
+        preferences = false;
+    }
+    function submitDamage(event: SubmitEvent) {
+        event.preventDefault();
+        if (!session.apply()) return;
+        retainFocus(".it-draft");
+        jump();
+    }
     function focusDraft() {
         if (!$targets.length) return;
         reading = false;
@@ -124,7 +143,10 @@
             case "p": if ($stateStore && canMove) tracker.goToPrevious(); break;
             case "d": focusDraft(); break;
             case "f": follow(); break;
-            case "escape": preferences = false; break;
+            case "escape":
+                if (!preferences) return;
+                closeOptions();
+                break;
             default: return;
         }
         event.preventDefault();
@@ -133,7 +155,7 @@
 
 <svelte:window onkeydown={keyboard} />
 
-<section bind:this={root} bind:clientWidth={width} class={["it-combat", { narrow }]} aria-label="GM combat">
+<section bind:this={root} tabindex="-1" bind:clientWidth={width} class={["it-combat", { narrow }]} aria-label="GM combat">
     <header class="it-bar">
         <div class="it-title">
             <strong>{$name || "Encounter"}</strong>
@@ -163,7 +185,7 @@
             {#if $data.displayDifficulty}<label><input type="checkbox" bind:checked={$difficulty} /> Difficulty</label>{/if}
             {#if $logFile}<button onclick={() => void plugin.app.workspace.getLeaf("tab").openFile($logFile).catch(error => plugin.reportFailure("Cannot open combat log.", error))}>Combat log</button>{/if}
             <small>N Next · P Previous · D Damage · F Follow turn</small>
-            <button onclick={() => preferences = false}>Done</button>
+            <button onclick={closeOptions}>Done</button>
         </div>
     {/if}
     {#if narrow}
@@ -223,10 +245,10 @@
                 {/each}
             </div>
             {#if $targets.length}
-                <form class="it-draft" onsubmit={(event) => { event.preventDefault(); if (session.apply()) jump(); }}>
+                <form class="it-draft" onsubmit={submitDamage}>
                     <div><span {@attach icon("crosshair")}></span><strong>{$targets.length}</strong>
                         <span class="it-ellipsis" title={$targets.map(c => c.getName()).join(", ")}>{$targets.map(c => c.getName()).join(", ")}</span>
-                        <button type="button" aria-label="Clear targets" onclick={() => session.clear()}><span {@attach icon("x")}></span></button>
+                        <button type="button" aria-label="Clear targets" onclick={() => { retainFocus(".it-draft"); session.clear(); }}><span {@attach icon("x")}></span></button>
                     </div>
                     <label>Damage <input aria-label="Damage per target" bind:this={amount} bind:value={$damage} inputmode="numeric" placeholder="0" /> HP each</label>
                     <button type="submit" class="mod-cta" disabled={!valid}>Apply ({$targets.length})</button>
@@ -239,7 +261,7 @@
                     <button aria-pressed={!!$pinned} onclick={() => $pinned = $pinned ? null : actor}>
                         <span {@attach icon("pin")}></span>{$pinned ? "Pinned" : "Pin"}
                     </button>
-                    {#if $pinned}<button class="it-quiet" onclick={follow}>Follow turn</button>{/if}
+                    {#if $pinned}<button class="it-quiet it-follow" onclick={follow}>Follow turn</button>{/if}
                     <strong class="it-ellipsis">{inspected.label}</strong>
                     {#if note}
                         <button class="it-quiet" aria-label="Open creature note" title={note.path} onclick={() => void plugin.openCombatNote(actor)}>

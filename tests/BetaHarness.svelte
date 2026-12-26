@@ -1,5 +1,6 @@
 <script lang="ts">
     import Combat from "../src/tracker/ui/Combat.svelte";
+    import { API } from "../src/api/api";
     import { CombatSession } from "../src/tracker/stores/combat";
     import { preventDefault } from 'svelte/legacy';
 
@@ -134,6 +135,10 @@
     const editMode = new URLSearchParams(location.search).has("edit");
     let editing = $state(true);
     const noteMode = new URLSearchParams(location.search).has("notes");
+    if (noteMode) {
+        plugin.register = () => {};
+        plugin.api = new API(plugin);
+    }
     const note = { name: "Forest", players: [], playerLevels: [3], hide: [], creatures: new Map([[first, 2]]) };
     const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
     if (builderMode) {

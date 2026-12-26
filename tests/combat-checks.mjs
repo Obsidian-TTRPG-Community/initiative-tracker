@@ -106,4 +106,46 @@ export async function runCombatChecks(page, base, check, out) {
     assert.ok(retained);
     assert.equal(await draft.count(), 0);
     check("a deliberate encounter switch clears the draft even when it reuses a player object");
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    for (const action of ["Enter", "Apply (1)", "Clear targets", "Follow turn", "Done", "Escape"]) {
+        await page.goto(base + "/?combat");
+        if (action === "Done" || action === "Escape") {
+            await btn("Combat options").click();
+            if (action === "Done") await btn("Done").click();
+            else await btn("Done").press("Escape");
+            assert.equal(await btn("Done").count(), 0);
+        } else if (action === "Follow turn") {
+            await btn("Pin").click();
+            await btn(action).click();
+        } else {
+            await btn("Target Guard Red").click();
+            await draft.fill("4");
+            if (action === "Enter") await draft.press("Enter");
+            else await btn(action).click();
+            assert.equal(await draft.count(), 0);
+        }
+        assert.ok(await page.evaluate(() => !!document.activeElement.closest(".it-combat")), action);
+        const writes = await page.evaluate(() => fixture.plugin.writes);
+        await page.keyboard.press("n");
+        assert.match(await active.innerText(), /Guard Red/, action);
+        assert.equal(await page.evaluate(() => fixture.plugin.writes), writes + 1, action);
+    }
+    check("Enter, Apply, Clear, Follow, Done and Escape keep N local for one turn and one write");
+    assert.ok(await btn("Next turn").evaluate(el => el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    )));
+    await reader.focus();
+    await page.keyboard.press("n");
+    await btn("Combat options").click();
+    await page.evaluate(() => {
+        const outside = document.body.appendChild(document.createElement("input"));
+        outside.id = "outside";
+        outside.focus();
+        document.querySelector(".it-options button:last-child").click();
+    });
+    await page.keyboard.press("n");
+    assert.equal(await page.locator("#outside").inputValue(), "n");
+    assert.match(await active.innerText(), /Guard Red/);
+    check("idle Escape passes through and the reader and unrelated inputs retain their keys");
 }
