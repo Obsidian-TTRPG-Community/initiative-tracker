@@ -1,6 +1,6 @@
 <script lang="ts">
     import { fromAction } from "svelte/attachments";
-    import { stopPropagation, preventDefault } from 'svelte/legacy';
+    import { stopPropagation } from 'svelte/legacy';
 
     import { setIcon } from "obsidian";
 
@@ -141,14 +141,16 @@
                         onOpenCombatant?.({ creature, newLeaf: e.ctrlKey || e.metaKey });
                         e.stopPropagation();
                     }}
-                    oncontextmenu={stopPropagation(preventDefault((evt) => {
+                    oncontextmenu={(evt) => {
+                        evt.stopPropagation();
+                        evt.preventDefault();
                         showCreatureMenu(
                             creature,
                             () => onEdit?.(creature),
                             evt,
                             evt.view?.document
                         );
-                    }))}
+                    }}
                 >
                     <CreatureTemplate
                         {creature}

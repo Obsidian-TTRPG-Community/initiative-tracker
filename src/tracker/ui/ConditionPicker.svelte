@@ -1,6 +1,5 @@
 <script lang="ts">
     import { fromAction } from "svelte/attachments";
-    import { preventDefault } from 'svelte/legacy';
 
     import { Scope, setIcon } from "obsidian";
     import { getContext, onDestroy, tick } from "svelte";

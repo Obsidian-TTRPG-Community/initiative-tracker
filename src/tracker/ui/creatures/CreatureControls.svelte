@@ -34,7 +34,7 @@
             menu.addItem((item) => {
                 item.setIcon(HP)
                     .setTitle("Apply effect…")
-                    .onClick((e: MouseEvent) => {
+                    .onClick(() => {
                         tracker.openEffect(creature);
                     });
             });
@@ -42,7 +42,7 @@
                 menu.addItem((item) => {
                     item.setIcon(HP)
                         .setTitle("Reset AC")
-                        .onClick((e: MouseEvent) => {
+                        .onClick(() => {
                             creature.current_ac = creature.ac;
                             tracker.updateAndSave();
                         });

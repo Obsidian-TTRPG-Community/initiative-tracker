@@ -8,13 +8,6 @@
 
     let { value = $bindable(), min, max, name }: Props = $props();
 
-    // Numeric inputs also edit this range. Clamp both after a catalogue refresh.
-    $effect.pre(() => {
-        const lower = Math.max(min, Math.min(max, value[0] ?? min));
-        const upper = Math.max(min, Math.min(max, value[1] ?? max));
-        if (lower !== value[0] || upper !== value[1]) value = [lower, upper];
-    });
-
     function move(i: number, next: number) {
         value = i === 0 ? [Math.min(next, value[1]), value[1]] : [value[0], Math.max(next, value[0])];
     }

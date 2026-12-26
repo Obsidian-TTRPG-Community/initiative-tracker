@@ -159,6 +159,21 @@
                 creature = new Creature({});
             });
     };
+    // The draft is a class instance. Keep the rendered values reactive while
+    // writing each edit through to that exact draft for Save and Cancel.
+    let hp = $derived(creature.hp);
+    let ac = $derived(creature.ac);
+    let initiative = $derived(creature.initiative);
+    function setHp(value: number) {
+        hp = creature.hp = value;
+    }
+    function setAc(value: string | number) {
+        ac = creature.ac = value;
+        creature.dirty_ac = true;
+    }
+    function setInitiative(value: number) {
+        initiative = creature.initiative = value;
+    }
     const diceButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
             .setIcon(DICE)
@@ -169,7 +184,7 @@
                     new Notice("Enter a numeric initiative modifier or an array of numbers.");
                     return;
                 }
-                creature.initiative = plugin.getInitiativeValue(parsedModifier);
+                setInitiative(plugin.getInitiativeValue(parsedModifier));
             });
     };
     let nameInput: TextComponent, displayNameInput: HTMLInputElement = $state();
@@ -207,13 +222,15 @@
 
     onMount(() => {
         if (isEditing) {
-            setImmediate(() => {
-                if (displayNameInput?.isConnected && !prefersTouchInput(displayNameInput.ownerDocument.defaultView)) displayNameInput.focus();
+            queueMicrotask(() => {
+                if (!displayNameInput?.isConnected) return;
+                if (!prefersTouchInput(displayNameInput.ownerDocument.defaultView)) displayNameInput.focus();
                 createModal();
             });
         } else {
             createModal();
         }
+        return () => modal?.close();
     });
     const hideToggle = (div: HTMLDivElement) => {
         new ToggleComponent(div)
@@ -254,10 +271,10 @@
             />
         </div>
         <div>
-            <label for="add-hp">HP</label><NumberEntry label="HP" value={creature.hp} showLabel={false} decimal min={0}
-                onSet={(event) => creature.hp = Number(event)}>
+            <label for="add-hp">HP</label><NumberEntry label="HP" value={hp} showLabel={false} decimal min={0}
+                onSet={(value) => setHp(Number(value))}>
             <input
-                bind:value={creature.hp}
+                bind:value={() => hp, setHp}
                 id="add-hp"
                 type="number"
                 name="hp"
@@ -275,11 +292,10 @@
             />
         </div>
         <div>
-            <label for="add-ac">AC</label><NumberEntry label="AC" value={creature.ac} showLabel={false} decimal sign="minus" allowText
-                onSet={(event) => { creature.ac = event; creature.dirty_ac = true; }}>
+            <label for="add-ac">AC</label><NumberEntry label="AC" value={ac} showLabel={false} decimal sign="minus" allowText
+                onSet={setAc}>
             <input
-                bind:value={creature.ac}
-                onchange={() => (creature.dirty_ac = true)}
+                bind:value={() => ac, setAc}
                 id="add-ac"
                 name="ac"
                 type="text"
@@ -299,10 +315,10 @@
         </div>
 
         <div class="initiative">
-            <label for="add-init">Initiative</label><NumberEntry label="Initiative" value={creature.initiative} showLabel={false} decimal sign="minus"
-                onSet={(event) => creature.initiative = Number(event)}>
+            <label for="add-init">Initiative</label><NumberEntry label="Initiative" value={initiative} showLabel={false} decimal sign="minus"
+                onSet={(value) => setInitiative(Number(value))}>
             <input
-                bind:value={creature.initiative}
+                bind:value={() => initiative, setInitiative}
                 id="add-init"
                 type="number"
                 name="initiative"

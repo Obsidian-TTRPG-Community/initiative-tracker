@@ -19,6 +19,7 @@ export interface CreatureState extends HomebrewCreature {
     hit_dice: string;
 }
 export interface SRDMonster {
+    source?: string | string[];
     name: string;
     ac: number | string;
     hp: number;

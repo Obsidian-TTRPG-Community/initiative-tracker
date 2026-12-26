@@ -13,7 +13,7 @@
     const { data } = tracker;
     let open = $state(plugin.data.builder.showParty ?? true);
     const playerEntry = (player: Creature) => ({
-        ...player.toJSON(),
+        ...player.toJSON(), name: player.name,
         isPlayer: true as const, enabled: true, count: 1
     });
     const partyMembers = (name: string) => plugin.getPlayersForParty(name).map(playerEntry);

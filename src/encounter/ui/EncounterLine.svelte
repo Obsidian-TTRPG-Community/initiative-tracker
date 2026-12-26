@@ -67,7 +67,7 @@
         setIcon(node, "plus-circle");
     };
 
-    const add = async (evt: MouseEvent) => {
+    const add = async () => {
         if (!plugin.view) {
             await plugin.addTrackerView();
         }

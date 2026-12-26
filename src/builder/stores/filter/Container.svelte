@@ -20,16 +20,13 @@
     }
 
     let { onCancel, onSave, filterStore, ownerApp }: Props = $props();
-    const { layout, filters } = untrack(() => filterStore);
+    const { layout } = untrack(() => filterStore);
 
     setContext<BuiltFilterStore>("filterStore", untrack(() => filterStore));
     setContext<App>("initiative-tracker-modal-app", untrack(() => ownerApp));
 
-    let copied = $derived(copy($layout));
-
-    onDestroy(filters.subscribe(() => {
-        if (copied) copied = [...copied];
-    }));
+    let copied = $state<FilterLayout>([]);
+    onDestroy(layout.subscribe(next => { copied = copy(next); }));
 
     const reset = (node: HTMLElement) => {
         new Setting(node)
@@ -67,17 +64,14 @@
 <div {@attach fromAction(reset)}></div>
 <div {@attach fromAction(add)}></div>
 
-{#key copied}
-    {#each copied as block}
-        <Filters
-            layout={copied}
-            {block}
-            inline={true}
-            onUpdate={() => copied = [...copied]}
-        />
-    {/each}
-{/key}
+{#each copied as block (block.id)}
+    <Filters
+        {block}
+        inline={true}
+        onUpdate={items => block.nested = items}
+    />
+{/each}
 <div class="cancel-button">
     <button type="button" onclick={() => onCancel?.()}>Cancel</button>
-    <button type="button" class="mod-cta" onclick={() => onSave?.(copied)}>Save filters</button>
+    <button type="button" class="mod-cta" onclick={() => onSave?.($state.snapshot(copied))}>Save filters</button>
 </div>

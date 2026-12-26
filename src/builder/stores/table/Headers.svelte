@@ -25,10 +25,10 @@
     type DraggableHeader = { id: string; header: TableHeaderState };
     let items: DraggableHeader[] = $state(untrack(() => headers.map((header) => ({ id: getId(), header }))));
     const flipDurationMs = 300;
-    function handleDndConsider(e: CustomEvent<{ items: DraggableHeader[] }>) {
+    function handleDndConsider(e: CustomEvent<GenericDndEvent<DraggableHeader[]>>) {
         items = e.detail.items;
     }
-    function handleDndFinalize(e: CustomEvent<{ items: DraggableHeader[] }>) {
+    function handleDndFinalize(e: CustomEvent<GenericDndEvent<DraggableHeader[]>>) {
         items = e.detail.items;
     }
 

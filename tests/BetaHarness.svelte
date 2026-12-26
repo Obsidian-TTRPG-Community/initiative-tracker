@@ -2,6 +2,11 @@
     import { preventDefault } from 'svelte/legacy';
 
     import AddCombatant from "../src/tracker/ui/create/AddCombatant.svelte";
+    import Creator from "../src/tracker/ui/create/Creator.svelte";
+    import Bestiary from "../src/builder/view/creatures/Creatures.svelte";
+    import EncounterNote from "../src/encounter/ui/Encounter.svelte";
+    import EncounterTable from "../src/encounter/ui/EncounterTable.svelte";
+    import EncounterLine from "../src/encounter/ui/EncounterLine.svelte";
     import EncounterLibrary from "../src/ui/EncounterLibrary.svelte";
     import Controls from "../src/tracker/ui/Controls.svelte";
     import PlayerView from "../src/tracker/player/PlayerView.svelte";
@@ -123,6 +128,11 @@
     const choices = filterMode ? typeFilter() : null;
     const typeChoice = choices?.get("ID_DEFAULT_TYPE_FILTER");
     const trackerDrawer = new URLSearchParams(location.search).has("tracker-drawer");
+    const realTable = new URLSearchParams(location.search).has("bestiary");
+    const editMode = new URLSearchParams(location.search).has("edit");
+    let editing = $state(true);
+    const noteMode = new URLSearchParams(location.search).has("notes");
+    const note = { name: "Forest", players: [], playerLevels: [3], hide: [], creatures: new Map([[first, 2]]) };
     const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
     if (builderMode) {
         plugin.data.rpgSystem = "dnd5e-55";
@@ -145,11 +155,18 @@
     const headers = table?.allHeaders ?? readable([]);
     const bestiary = table?.creatures ?? readable([]);
     setContext("table", table);
+    if (realTable && table) setContext("filters", createFilterStore(table.creatures, plugin));
     if (builderMode) Object.assign((window as any).fixture, { table, createTable, createFilterStore });
 </script>
 
 <main class="obsidian-initiative-tracker">
-    {#if filterMode}
+    {#if editMode}
+        {#if editing}<Creator {plugin} creature={first} isEditing onClose={() => editing = false} />{/if}
+    {:else if noteMode}
+        <div class="note"><EncounterNote {plugin} {...note} /></div>
+        <div class="note-table"><EncounterTable {plugin} encounters={[note]} /></div>
+        <div class="note-line"><EncounterLine {plugin} creatures={note.creatures} /></div>
+    {:else if filterMode}
         <FilterContainer layout={{ type: "filter", id: "ID_DEFAULT_TYPE_FILTER" }} />
         <output>{JSON.stringify($typeChoice)}</output>
         <FilterContainer layout={{ type: "filter", id: "ID_DEFAULT_CR_FILTER" }} />
@@ -158,11 +175,15 @@
             <h2>Encounter Builder Beta</h2>
             <BuilderLayout>
             <button onclick={() => encounter.add(catalogueGoblin)}>Add Goblin from bestiary</button>
+            {#if realTable}
+                <Bestiary />
+            {:else}
             <div class="bestiary-test-scroll">
                 <table class="bestiary-test-table"><thead><tr>{#each $headers as header}
                     <th><button onclick={() => table.sort(header)}>{header.text}</button></th>
                 {/each}</tr></thead><tbody>{#each $bestiary as creature}<BestiaryCreature {creature} />{/each}</tbody></table>
             </div>
+            {/if}
             </BuilderLayout>
         </div>
     {:else}

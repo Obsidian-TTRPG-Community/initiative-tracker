@@ -1,6 +1,6 @@
 <script lang="ts">
     import { fromAction } from "svelte/attachments";
-    import { stopPropagation, preventDefault } from 'svelte/legacy';
+    import { preventDefault } from 'svelte/legacy';
 
     import { tooltip, accessibleName } from "src/ui/tooltip";
     import { onMount } from "svelte";
@@ -41,7 +41,7 @@
 </script>
 
 <section bind:this={panel} class={["quick-health", { "touch": touch }]}  role="dialog" tabindex="-1" {@attach fromAction(accessibleName, () => (`Health: ${session.creature.getName()}`))}
-    {@attach fromAction(popover, () => ({ anchor: session.anchor, close, placement: "side" }))}
+    {@attach fromAction(popover, () => ({ anchor: session.anchor, close, placement: "side" as const }))}
     onclick={(event) => event.stopPropagation()} onpointerdown={(event) => event.stopPropagation()} onkeydown={keypadKeys}>
     <div class="heading">
         {#if session.creature.baseColor}

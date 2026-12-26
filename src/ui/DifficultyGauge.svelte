@@ -101,7 +101,7 @@
     .difficulty-band { display: block; border-right: 2px solid var(--background-primary); box-sizing: border-box; }
     .difficulty-band:first-child { border-radius: 4px 0 0 4px; }
     .difficulty-band:nth-last-child(2) { border-radius: 0 4px 4px 0; border-right: 0; }
-    .difficulty-band, :where(:global(.difficulty-legend i)) { background: var(--color-orange, #cf8c49); }
+    .difficulty-band, i { background: var(--color-orange, #cf8c49); }
     [data-tier="Easy"], [data-tier="Not Deadly"], [data-tier="Mild"] { background: var(--color-green, #60a96a); }
     [data-tier="Medium"], [data-tier="Standard"], [data-tier="Bruising"], [data-tier="Bloody"] { background: var(--color-yellow, #d5a33b); }
     [data-tier="Deadly"], [data-tier="Extreme"], [data-tier="Oppressive"] { background: var(--color-red, #d76868); }

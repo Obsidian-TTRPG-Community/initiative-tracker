@@ -178,6 +178,7 @@
     {#if open}
         <div
             class="picker coz-mini-colour-popover"
+            onclick={(event) => event.stopPropagation()}
             role="dialog" tabindex="-1"
             {@attach fromAction(accessibleName, () => ("Mini Colour Indicator picker"))}
             {@attach fromAction(popover, () => ({ anchor, close: () => (open = false) }))}

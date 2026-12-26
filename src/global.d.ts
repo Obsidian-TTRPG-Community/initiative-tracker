@@ -6,11 +6,7 @@ declare interface GenericDndEvent<T = Record<string, unknown>[]> {
 }
 declare namespace svelteHTML {
     interface HTMLAttributes<T> {
-        "on:consider"?: (
-            event: CustomEvent<GenericDndEvent> & { target: EventTarget & T }
-        ) => void;
-        "on:finalize"?: (
-            event: CustomEvent<GenericDndEvent> & { target: EventTarget & T }
-        ) => void;
+        onconsider?(event: CustomEvent<GenericDndEvent<unknown[]>>): void;
+        onfinalize?(event: CustomEvent<GenericDndEvent<unknown[]>>): void;
     }
 }

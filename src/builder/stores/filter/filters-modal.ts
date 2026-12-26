@@ -1,7 +1,6 @@
 import { mount, unmount } from "svelte";
 import { Modal, type App } from "obsidian";
 
-import { copy } from "fast-copy";
 import Filters from "./Container.svelte";
 import EditFilter from "./EditFilter.svelte";
 import type { BuiltFilterStore, Filter, FilterLayout } from "./filter";
@@ -33,22 +32,17 @@ export class FiltersModal extends Modal {
 
 export class EditFilterModal extends Modal {
     private ui: ReturnType<typeof mount>;
-    canceled = true;
-    filter: Filter;
-    constructor(app: App, public original: Filter) {
+    constructor(app: App, private original: Filter, private commit: (filter: Filter) => void) {
         super(app);
-        this.filter = copy(original);
     }
     onOpen(): void {
         this.titleEl.setText("Edit Filter");
         this.ui = mount(EditFilter, {
             target: this.contentEl,
             props: {
-                filter: this.filter,
                 original: this.original,
-                onUpdate: (filter: Filter) => { this.filter = filter; },
-                onSave: () => {
-                    this.canceled = false;
+                onSave: (filter: Filter) => {
+                    this.commit(filter);
                     this.close();
                 },
                 onCancel: () => this.close()

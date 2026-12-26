@@ -26,7 +26,7 @@
     const minusIcon = (node: HTMLElement, creature: Creature) => {
         setIcon(node, "minus");
     };
-    const minus = (evt: MouseEvent, index: number) => {
+    const minus = (evt: Event, index: number) => {
         if ($adding[index][1] - 1 < 1) {
             del(evt, index);
             return;
@@ -37,14 +37,14 @@
     const plusIcon = (node: HTMLElement, creature: Creature) => {
         setIcon(node, "plus");
     };
-    const add = (evt: MouseEvent, index: number) => {
+    const add = (evt: Event, index: number) => {
         $adding[index][1] += 1;
         $adding = $adding;
     };
     const delIcon = (node: HTMLElement, creature: Creature) => {
         setIcon(node, "trash");
     };
-    const del = (evt: MouseEvent, index: number) => {
+    const del = (evt: Event, index: number) => {
         $adding.splice(index, 1);
         $adding = $adding;
     };

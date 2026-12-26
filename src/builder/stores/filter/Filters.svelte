@@ -2,48 +2,28 @@
     import { fromAction } from "svelte/attachments";
     import Filters from './Filters.svelte';
     import { flip } from "svelte/animate";
-    import { dndzone, SHADOW_PLACEHOLDER_ITEM_ID } from "svelte-dnd-action";
+    import { dndzone } from "svelte-dnd-action";
     import type {
-        Filter,
-        FilterLayout,
         FilterLayoutItem,
         LayoutItem
     } from "./filter";
     import LayoutItemContainer from "./LayoutItemContainer.svelte";
 
     interface Props {
-        onUpdate?: () => void;
+        onUpdate?: (items: FilterLayoutItem[]) => void;
         onDeleted?: (value: string) => void;
-        layout: FilterLayout;
         block: LayoutItem;
         inline?: boolean;
     }
 
-    let { onUpdate, onDeleted, layout = $bindable(), block = $bindable(), inline = false }: Props = $props();
+    let { onUpdate, onDeleted, block, inline = false }: Props = $props();
 
     const flipDurationMs = 300;
-    function handleDndConsider(
-        e: CustomEvent<GenericDndEvent<FilterLayoutItem[]>>
-    ) {
-        if (block.type == "nested") {
-            block.nested = e.detail.items;
-        }
+    function reorder(e: CustomEvent<GenericDndEvent<FilterLayoutItem[]>>) {
+        onUpdate?.(e.detail.items);
     }
-    function handleDndFinalize(
-        e: CustomEvent<GenericDndEvent<FilterLayoutItem[]>>
-    ) {
-        if (block.type == "nested") {
-            block.nested = e.detail.items;
-        }
-        layout = [...layout];
-        onUpdate?.();
-    }
-
     const handleDeleted = (id: string) => {
-        if (block.type == "filter") return;
-        block.nested = block.nested.filter((f) => f.id != id);
-        layout = [...layout];
-        onUpdate?.();
+        if (block.type === "nested") onUpdate?.(block.nested.filter(f => f.id !== id));
     };
 </script>
 
@@ -54,14 +34,13 @@
             flipDurationMs,
             centreDraggedOnCursor: true
         }))}
-        onconsider={handleDndConsider}
-        onfinalize={handleDndFinalize}
+        onconsider={reorder}
+        onfinalize={reorder}
         class={{ "inline": inline }}
     >
-        {#each block.nested.filter((item) => item.id !== SHADOW_PLACEHOLDER_ITEM_ID) as item (item.id)}
+        {#each block.nested as item (item.id)}
             <div animate:flip={{ duration: flipDurationMs }} class="item">
                 <Filters
-                    {layout}
                     block={item}
                     inline={true}
                     onDeleted={(e) => handleDeleted(e)}

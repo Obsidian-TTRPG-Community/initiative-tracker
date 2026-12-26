@@ -96,7 +96,7 @@
 
 {#if open}
     <section class="coz-tracker-panel number-panel" role="dialog" tabindex="-1" bind:this={panel}
-        {@attach fromAction(accessibleName, () => (label))} {@attach fromAction(popover, () => ({anchor, close, placement:"top"}))} onkeydown={keys}>
+        {@attach fromAction(accessibleName, () => (label))} {@attach fromAction(popover, () => ({anchor, close, placement: "top" as const}))} onkeydown={keys}>
         <header><strong>{label}</strong><button type="button" aria-label="Close number entry" onclick={close}>×</button></header>
         {#if typing}
             <input aria-label={label} bind:this={textInput} bind:value={draft} />

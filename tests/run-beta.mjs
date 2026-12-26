@@ -9,6 +9,7 @@ import { createServer } from "node:http";
 import { runCommunityChecks } from "./community-checks.mjs";
 import { runNextBuildChecks } from "./next-build-checks.mjs";
 import { runBuilderChecks } from "./builder-checks.mjs";
+import { runMigrationChecks } from "./migration-checks.mjs";
 import { runUatChecks } from "./uat-checks.mjs";
 import { runEncounterPersistenceChecks } from "./encounter-persistence-checks.mjs";
 import { filterValidator } from "../scripts/filter-validator.mjs";
@@ -304,6 +305,7 @@ try {
     await status.getByRole("button", { name: "Remove Drained" }).click();
     assert.equal(await status.count(), 0);
     check("adding, adjusting and removing a condition updates its mounted combatant");
+    await runMigrationChecks(page, browser, `http://127.0.0.1:${server.address().port}`, check);
     assert.deepEqual(errors,[]); check("no browser runtime errors");
     console.log(`${checks} beta interaction checks passed. Screenshots: ${out}`);
 } catch (error) {

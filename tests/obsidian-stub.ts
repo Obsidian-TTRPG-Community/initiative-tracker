@@ -51,6 +51,23 @@ document.addEventListener("mouseover", (event) => {
     }, Number(target.dataset.tooltipDelay) || 0);
 });
 document.addEventListener("mouseout", hideTooltip);
+Object.assign(HTMLElement.prototype, { setText(this: HTMLElement, text: string) { this.textContent = text; } });
+Object.assign(window, { createFragment(build: (fragment: DocumentFragment) => void) {
+    const fragment = document.createDocumentFragment();
+    function host(node: Node) {
+        function createEl(name: string, opts?: { text?: string }) {
+            const child = document.createElement(name);
+            child.textContent = opts?.text ?? "";
+            host(child);
+            return node.appendChild(child);
+        }
+        Object.assign(node, { createEl, createDiv: () => createEl("div"),
+            createSpan: (opts: { text?: string }) => createEl("span", opts) });
+    }
+    host(fragment);
+    build(fragment);
+    return fragment;
+} });
 export class Scope {
     private keys = new Map<string, (event: KeyboardEvent) => unknown>();
     constructor(private parent?: Scope) {}
@@ -80,13 +97,19 @@ export class Modal {
     titleEl = Object.assign(document.createElement("h2"), { setText(text: string) { this.textContent = text; } });
     contentEl = document.createElement("div");
     constructor(_app: unknown) { this.containerEl.setAttribute("role", "dialog"); this.containerEl.append(this.titleEl, this.contentEl); }
-    open() { document.body.append(this.containerEl); }
-    close() { this.containerEl.remove(); }
+    onOpen() {}
+    onClose() {}
+    open() { document.body.append(this.containerEl); this.onOpen(); }
+    close() { this.onClose(); this.containerEl.remove(); }
 }
 export class Setting {
     settingEl: HTMLDivElement;
     constructor(node: HTMLElement) { this.settingEl = document.createElement("div"); node.append(this.settingEl); }
-    setName(name: string) { const label = document.createElement("span"); label.textContent = name; this.settingEl.append(label); return this; }
+    setName(name: string | DocumentFragment) { const label = document.createElement("span"); label.append(name); this.settingEl.append(label); return this; }
+    setDesc(value: string | DocumentFragment) { this.settingEl.dataset.description = typeof value === "string" ? value : value.textContent; return this; }
+    addToggle(cb: (item: ToggleComponent) => void) { cb(new ToggleComponent(this.settingEl)); return this; }
+    addDropdown(cb: (item: DropdownComponent) => void) { cb(new DropdownComponent(this.settingEl)); return this; }
+    addExtraButton(cb: (item: ExtraButtonComponent) => void) { cb(new ExtraButtonComponent(this.settingEl)); return this; }
     addText(callback: (text: any) => void) {
         const text = new TextComponent(this.settingEl);
         callback(Object.assign(text, { setPlaceholder(value: string) { text.inputEl.placeholder = value; return this; } })); return this;
@@ -120,5 +143,27 @@ export class TextComponent {
     constructor(node: HTMLElement) { this.inputEl = node.ownerDocument.createElement("input"); node.append(this.inputEl); }
     onChange(callback: (value: string) => void) { this.inputEl.oninput = () => callback(this.inputEl.value); return this; }
     setValue(value: string) { this.inputEl.value = value; return this; }
+    setPlaceholder(value: string) { this.inputEl.placeholder = value; return this; }
+}
+export class ToggleComponent {
+    input = document.createElement("input");
+    constructor(node: HTMLElement) { this.input.type = "checkbox"; node.append(this.input); }
+    setValue(value: boolean) { this.input.checked = value; return this; }
+    onChange(cb: (value: boolean) => void) { this.input.onchange = () => cb(this.input.checked); return this; }
+}
+export class DropdownComponent {
+    select = document.createElement("select");
+    constructor(node: HTMLElement) { node.append(this.select); }
+    addOption(value: string, label: string) { this.select.add(new Option(label, value)); return this; }
+    addOptions(options: Record<string, string>) {
+        for (const [key, label] of Object.entries(options)) this.addOption(key, label);
+        return this;
+    }
+    setValue(value: string) { this.select.value = value; return this; }
+    onChange(cb: (value: string) => void) { this.select.onchange = () => cb(this.select.value); return this; }
+}
+export class ButtonComponent extends ExtraButtonComponent {
+    setCta() { return this; }
+    setButtonText(value: string) { this.extraSettingsEl.textContent = value; return this; }
 }
 export const normalizePath = (path: string) => path;

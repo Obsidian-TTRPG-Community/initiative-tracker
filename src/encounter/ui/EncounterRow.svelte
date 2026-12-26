@@ -19,7 +19,6 @@
     import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
 
-    setContext("plugin", plugin);
     interface Props {
         name?: string;
         creatures: Map<Creature, number | string>;
@@ -45,6 +44,7 @@
         headers,
         rollHP = plugin.data.rollHP
     }: Props = $props();
+    setContext("plugin", untrack(() => plugin));
 
     const creatureMap = new SvelteMap<Creature, number>();
     const rollerMap: Map<Creature, DiceRollerStack> = new Map();

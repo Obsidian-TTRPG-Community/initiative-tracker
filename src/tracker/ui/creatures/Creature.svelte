@@ -107,7 +107,7 @@
 <td class="name-container">
     <div class="identity-line">
         <button type="button" class="name-holder" aria-label={`Open statblock: ${name}`}
-            onclick={stopPropagation((evt) => onOpenCombatant?.({ creature, newLeaf: evt.ctrlKey || evt.metaKey }))}
+            onclick={(evt) => { evt.stopPropagation(); onOpenCombatant?.({ creature, newLeaf: evt.ctrlKey || evt.metaKey }); }}
             onmouseenter={tryHover} onmouseleave={cancelHover} onkeydown={keyboardMenu}>
             {#if creature.hidden}<span class="centered-icon" {@attach fromAction(hiddenIcon)} aria-hidden="true"></span>{/if}
             {#if creature.friendly}<span class="centered-icon" {@attach fromAction(friendlyIcon)} aria-hidden="true"></span>{/if}
@@ -137,15 +137,17 @@
     aria-label={`Adjust health: ${name}`}
     aria-haspopup="dialog"
     aria-expanded={$quickHealth?.creature === creature}
-    onkeydown={stopPropagation((evt) => {
+    onkeydown={(evt) => {
+        evt.stopPropagation();
         if (evt.key === "Enter" || evt.key === " ") {
             evt.preventDefault();
             tracker.openQuickHealth(creature, evt.currentTarget);
         }
-    })}
-    onclick={stopPropagation((evt) => {
+    }}
+    onclick={(evt) => {
+        evt.stopPropagation();
         tracker.openQuickHealth(creature, evt.currentTarget);
-    })}
+    }}
 >
     <div>
         {@html creature.hpDisplay}

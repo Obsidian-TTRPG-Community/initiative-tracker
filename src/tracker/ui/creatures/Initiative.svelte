@@ -20,14 +20,14 @@
         <input
             class="editable initiative tree-item-flair"
             aria-label={`${initiative - modifier} + ${modifier}`}
-            onclick={function (evt) {
-                this.select();
+            onclick={(evt) => {
+                evt.currentTarget.select();
             }}
-            onblur={function (evt) {
-                const value = this.value;
+            onblur={(evt) => {
+                const value = evt.currentTarget.value;
                 if (isNaN(Number(value))) {
                     new Notice("Enter a valid initiative.");
-                    this.value = `${initiative}`;
+                    evt.currentTarget.value = `${initiative}`;
                     return;
                 }
                 if (initiative == Number(value)) {
@@ -35,10 +35,10 @@
                 }
                 onInitiative?.(Number(value));
             }}
-            onkeydown={function (evt) {
+            onkeydown={(evt) => {
                 if (evt.key === "Enter" || evt.key === "Tab") {
                     evt.preventDefault();
-                    this.blur();
+                    evt.currentTarget.blur();
                     return;
                 }
                 if (

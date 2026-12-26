@@ -35,8 +35,7 @@
     }
     function remove(value?: string | number) {
         $filter = value === undefined ? [] : $filter.filter(v => v !== value);
-        index = -1;
-        input.focus();
+        close();
     }
     function close() {
         open = false;

@@ -135,8 +135,8 @@
                     onkeydown={(e) => { if(e.key === 'Escape') { e.stopPropagation(); update.customMod = '1'; $updating = $updating; } }} />
             </NumberEntry></td>{/if}
             {#if mode === 'heal' && perTarget}<td data-field="Heal HP"><NumberEntry label={`Healing for ${creature.getName()}`} value={update.amount} showLabel={false} decimal min={0}
-                    allowEmpty placeholder={damage || '0'} onSet={(event) => update.amount = event}>
-                <input type="text" inputmode="decimal" aria-label={`Healing for ${creature.getName()}`} placeholder={damage || '0'} bind:value={update.amount} />
+                    allowEmpty placeholder={damage || '0'} onSet={(value) => { update.amount = value; $updating = $updating; }}>
+                <input type="text" inputmode="decimal" aria-label={`Healing for ${creature.getName()}`} placeholder={damage || '0'} value={update.amount} oninput={(event) => { update.amount = event.currentTarget.value; $updating = $updating; }} />
             </NumberEntry></td>{/if}
             <td class="target-remove"><button type="button" aria-label={`Remove target ${creature.getName()}`} onclick={() => tracker.setUpdate(creature)}>×</button></td>
         </tr>{/each}</tbody></table></div>
@@ -171,7 +171,7 @@
 .input-status { display:flex;align-items:end;gap:8px; } .input-status label { flex:1;min-width:0; }
 .effect-fields > * { flex-shrink:0; }
 .target-table-scroll { overflow-x:auto; } table { width:100%;font-size:var(--font-ui-small);border-collapse:collapse; }
-:is(:global(th,td)) { padding:6px 4px;text-align:center; } :is(:global(th,td)):first-child { text-align:left; }
+th, td { padding:6px 4px;text-align:center; } th:first-child, td:first-child { text-align:left; }
 td input[type=number],td input[type=text] { width:64px; } .target-name { display:flex;align-items:center;gap:5px;text-align:left;white-space:normal; }
 .target-colour { width:10px;height:10px;border-radius:50%;flex-shrink:0; } small { color:var(--text-muted);line-height:1.45; }
 @media (max-width:600px), (pointer:coarse) {

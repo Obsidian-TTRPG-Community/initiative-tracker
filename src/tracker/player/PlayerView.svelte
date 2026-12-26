@@ -51,9 +51,13 @@
         return false;
     };
 
-    let activeAndVisible = $derived($ordered.filter((c) => c.enabled && !c.hidden));
+    // Tracker updates can mutate a Creature in place. Give keyed rows a fresh
+    // render input on each notification while keeping the combatant identity.
+    let activeAndVisible = $derived($ordered
+        .filter(c => c.enabled && !c.hidden)
+        .map(creature => ({ creature, id: creature.id })));
     let showAC = $derived(($data.playerViewAC === "individual" || $data.playerViewAC === "sameName")
-        && activeAndVisible.some(c => !c.player && !c.friendly && c.revealedAC && c.current_ac != null));
+        && activeAndVisible.some(({ creature: c }) => !c.player && !c.friendly && c.revealedAC && c.current_ac != null));
 
     const name = (creature: Creature) => creature.getName();
     const friendIcon = (node: HTMLElement) => {
@@ -72,7 +76,7 @@
         </tr>
     </thead>
     <tbody>
-        {#each activeAndVisible as creature (creature.id)}
+        {#each activeAndVisible as { creature, id } (id)}
             <tr class={{ "active": amIActive(creature) && $inCombat }}>
                 <td class="center">{creature.initiative}</td>
                 <td class={["name", { "ally": creature.friendly }]} >

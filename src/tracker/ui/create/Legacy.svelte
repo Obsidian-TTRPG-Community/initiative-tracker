@@ -5,10 +5,10 @@
         ButtonComponent,
         Notice,
         setIcon,
+        TextComponent,
         ToggleComponent
     } from "obsidian";
 
-    import { onDestroy, onMount } from "svelte";
 
     import { DICE } from "src/utils";
     import { SRDMonsterSuggestionModal } from "src/utils/suggester";
@@ -52,53 +52,43 @@
         if (close) onClose?.();
     };
 
+    let initiative = $derived(creature.initiative);
     const diceButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
             .setIcon(DICE)
             .setTooltip("Roll Initiative")
             .onClick(async () => {
-                creature.initiative = await plugin.getInitiativeValue(
+                initiative = creature.initiative = await plugin.getInitiativeValue(
                     creature.modifier
                 );
             });
     };
-    let nameInput: HTMLInputElement = $state();
-    let modal: SRDMonsterSuggestionModal = $state();
-    onMount(() => {
-        modal = new SRDMonsterSuggestionModal(plugin, nameInput);
-        modal.onClose = async () => {
-            if (modal.creature) {
-                creature = Creature.from(modal.creature);
-
-                creature.initiative = await plugin.getInitiativeValue(
-                    creature.modifier
-                );
-            }
-        };
-    });
+    const nameField = (node: HTMLElement) => {
+        const input = new TextComponent(node).setValue(creature.name ?? "").onChange(value => creature.name = value);
+        input.inputEl.id = "add-name";
+        input.inputEl.name = "name";
+        const modal = new SRDMonsterSuggestionModal(plugin.app, input, plugin.bestiary);
+        modal.onSelect(({ item }) => {
+            if (!item) return;
+            creature = Creature.from(item);
+            creature.initiative = plugin.getInitiativeValue(creature.modifier);
+            input.setValue(creature.name);
+            modal.close();
+        });
+        return { destroy: () => modal.close() };
+    };
     const hideToggle = (div: HTMLDivElement) => {
         new ToggleComponent(div)
             .setValue(creature.hidden)
             .onChange((v) => (creature.hidden = v));
     };
-    onDestroy(() => modal.close());
 </script>
 
 <div class="initiative-tracker-editor">
     <div class="create-new">
         <div>
             <label for="add-name">Creature</label>
-            <input
-                bind:this={nameInput}
-                bind:value={creature.name}
-                onfocus={function () {
-                    modal.open();
-                }}
-                id="add-name"
-                type="text"
-                name="name"
-                tabindex="0"
-            />
+            <div {@attach fromAction(nameField)}></div>
         </div>
         <div>
             <label for="add-display">Display Name</label>
@@ -143,7 +133,7 @@
         <div class="initiative">
             <label for="add-init">Initiative</label>
             <input
-                bind:value={creature.initiative}
+                bind:value={() => initiative, value => initiative = creature.initiative = value}
                 id="add-init"
                 type="number"
                 name="initiative"

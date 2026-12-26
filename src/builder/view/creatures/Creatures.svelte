@@ -173,6 +173,8 @@
         new HeadersModal(plugin.app, $table.map(t => t.toState()), table.setHeadersFromState).open();
     };
 
+    // Sort toggles mutate the original TableHeader, including when the direction stays ascending.
+    let headerRows = $derived($allHeaders.map(header => ({ header, active: header.active })));
     let page = $state(1);
     let pages = $derived(Math.ceil($filtered.length / slice));
     $effect.pre(() => {
@@ -198,13 +200,13 @@
     <table>
         <thead>
             <tr>
-                {#each $allHeaders as header (header.id)}
-                    <th aria-sort={header.active ? ($sortDir ? 'ascending' : 'descending') : 'none'}>
+                {#each headerRows as { header, active } (header.id)}
+                    <th aria-sort={active ? ($sortDir ? 'ascending' : 'descending') : 'none'}>
                         <button type="button" class="table-header"
                             {@attach fromAction(tooltip, () => (header.field === "xp" ? "XP per creature. Click to sort by XP." : `Sort by ${header.text}`))}
                             onclick={() => table.sort(header)}>
                             <span class="table-header-content">{header.text}</span>
-                            {#if header.active}
+                            {#if active}
                                 {#if $sortDir}
                                     <div class="has-icon" {@attach fromAction(sortUp)}></div>
                                 {:else}

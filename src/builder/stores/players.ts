@@ -5,7 +5,7 @@ import { Creature, parsePlayerLevel, playerIdentity } from "src/utils/creature";
 export const playerCount = writable(0);
 
 export interface Player extends Partial<CreatureState> {
-    level: number;
+    level?: number | string;
     name: string;
     isPlayer: true;
     enabled: boolean;

@@ -36,14 +36,10 @@
     };
     const handleEdit = () => {
         if (!filter) return;
-        const modal = new EditFilterModal(ownerApp, filter);
-
-        modal.onClose = () => {
-            if (modal.canceled) return;
-            filterStore.update(filter.id, modal.filter);
+        new EditFilterModal(ownerApp, filter, (next) => {
+            filterStore.update(next.id, next);
             onEdit?.();
-        };
-        modal.open();
+        }).open();
     };
     const trash = (node: HTMLElement) => {
         setIcon(node, "trash");
