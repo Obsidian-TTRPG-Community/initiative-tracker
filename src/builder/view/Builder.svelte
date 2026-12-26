@@ -10,7 +10,11 @@
     } from "../stores/filter/filter";
     import { type BuiltTableStore, createTable } from "../stores/table/table";
 
-    export let plugin: InitiativeTracker;
+    interface Props {
+        plugin: InitiativeTracker;
+    }
+
+    let { plugin = $bindable() }: Props = $props();
     const table = createTable(plugin, plugin.bestiary);
 
     setContext<BuiltTableStore>("table", table);

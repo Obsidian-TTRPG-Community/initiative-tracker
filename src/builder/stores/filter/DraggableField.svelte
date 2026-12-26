@@ -1,37 +1,46 @@
-<script lang="ts">
+<script lang="ts" generics="T extends string | number">
+    import { fromAction } from "svelte/attachments";
     import { Setting } from "obsidian";
     import { getId } from "src/utils/creature";
-    import { createEventDispatcher } from "svelte";
-    import { SHADOW_PLACEHOLDER_ITEM_ID, dndzone } from "svelte-dnd-action";
+
+    import { dndzone } from "svelte-dnd-action";
     import { flip } from "svelte/animate";
 
-    export let fields: string[];
-    const dispatch = createEventDispatcher<{ update: string[] }>();
-    type DraggableField = { id: string; field: string };
-    let items: DraggableField[] = [];
-    for (const field of fields) {
-        items.push({ id: getId(), field });
+    interface Props {
+        onUpdate?: (value: T[]) => void;
+        fields: T[];
     }
+
+    let { onUpdate, fields }: Props = $props();
+
+    type DraggableField = { id: string; field: T };
+    // Preserve the drag identity of existing values when the editor updates
+    // its draft after a drop. Imported filters may contain repeated values.
+    const ids = new Map<T, string[]>();
+    let items: DraggableField[] = $derived.by(() => {
+        const seen = new Map<T, number>();
+        return fields.map(field => {
+            const occurrence = seen.get(field) ?? 0;
+            seen.set(field, occurrence + 1);
+            const keys = ids.get(field) ?? [];
+            ids.set(field, keys);
+            return { id: keys[occurrence] ??= getId(), field };
+        });
+    });
     const flipDurationMs = 300;
-    function handleDndConsider(e: CustomEvent<{ items: DraggableField[] }>) {
+    function handleDndConsider(e: CustomEvent<GenericDndEvent<DraggableField[]>>) {
         items = e.detail.items;
     }
-    function handleDndFinalize(e: CustomEvent<{ items: DraggableField[] }>) {
+    function handleDndFinalize(e: CustomEvent<GenericDndEvent<DraggableField[]>>) {
         items = e.detail.items;
-        dispatch(
-            "update",
-            items.map((i) => i.field)
-        );
+        onUpdate?.(items.map(i => i.field));
     }
     const fieldSetting = (node: HTMLElement, draggable: DraggableField) => {
         const { field, id } = draggable;
-        new Setting(node).setName(field).addExtraButton((b) =>
+        new Setting(node).setName(String(field)).addExtraButton((b) =>
             b.setIcon("trash").onClick(() => {
                 items = items.filter((i) => i.id != id);
-                dispatch(
-                    "update",
-                    items.map((i) => i.field)
-                );
+                onUpdate?.(items.map(i => i.field));
             })
         );
     };
@@ -39,14 +48,14 @@
 </script>
 
 <section
-    use:dndzone={{ items, flipDurationMs, dropFromOthersDisabled: true, type }}
-    on:consider={handleDndConsider}
-    on:finalize={handleDndFinalize}
+    {@attach fromAction(dndzone, () => ({ items, flipDurationMs, dropFromOthersDisabled: true, type }))}
+    onconsider={handleDndConsider}
+    onfinalize={handleDndFinalize}
     class="draggable-fields"
 >
-    {#each items.filter(({ id }) => id != SHADOW_PLACEHOLDER_ITEM_ID) as item (item.id)}
+    {#each items as item (item.id)}
         <div animate:flip={{ duration: flipDurationMs }}>
-            <div use:fieldSetting={item} class="draggable-field" />
+            <div {@attach fromAction(fieldSetting, () => (item))} class="draggable-field"></div>
         </div>
     {/each}
 </section>

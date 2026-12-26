@@ -1,27 +1,28 @@
+import { mount, unmount } from "svelte";
 import { App, ButtonComponent, Modal } from "obsidian";
 import type InitiativeTracker from "src/main";
 import type { Creature } from "src/utils/creature";
 import Creator from "./Creator.svelte";
 import AddCombatant from "./AddCombatant.svelte";
 export class AddCreatureModal extends Modal {
-    private component: Pick<Creator, "$destroy" | "$on">;
-    onClose() { this.component?.$destroy(); }
+    private component: ReturnType<typeof mount>;
+    onClose() { if (this.component) void unmount(this.component); }
     constructor(public plugin: InitiativeTracker, public creature?: Creature) {
         super(plugin.app);
     }
     onOpen() {
         this.containerEl.addClass("initiative-tracker-modal");
         const Component = this.creature ? Creator : AddCombatant;
-        this.component = new Component({
+        this.component = mount(Component, {
             target: this.contentEl,
             props: {
                 plugin: this.plugin,
+                onClose: () => this.close(),
                 ...(this.creature
                     ? { creature: this.creature, isEditing: true }
                     : {})
             }
         });
-        this.component.$on("close", () => this.close());
     }
 }
 

@@ -1,14 +1,14 @@
 {
     "extends": "@tsconfig/svelte/tsconfig.json",
     "compilerOptions": {
-        "baseUrl": ".",
+        "paths": { "src/*": ["./src/*"] },
         "inlineSources": true,
         "strictPropertyInitialization": false,
         "strictNullChecks": false,
         "module": "ESNext",
         "target": "ESNext",
         "noImplicitAny": true,
-        "moduleResolution": "node",
+        "moduleResolution": "bundler",
         "importHelpers": true,
         "resolveJsonModule": true,
         "types": ["node", "svelte"],

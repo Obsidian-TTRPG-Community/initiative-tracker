@@ -1,3 +1,4 @@
+import { mount, unmount } from "svelte";
 import { MarkdownRenderChild, Notice, parseYaml } from "obsidian";
 import type InitiativeTracker from "../main";
 import { Creature, isInitiativeModifier, parseInitiativeModifier, parsePlayerLevel } from "../utils/creature";
@@ -372,7 +373,7 @@ export class EncounterParser {
 }
 
 class EncounterComponent {
-    instance: EncounterUI;
+    instance: ReturnType<typeof mount>;
     constructor(
         public params: ParsedParams,
         public encounterEl: HTMLElement,
@@ -381,7 +382,7 @@ class EncounterComponent {
         this.display();
     }
     display() {
-        this.instance = new EncounterUI({
+        this.instance = mount(EncounterUI, {
             target: this.encounterEl,
             props: {
                 plugin: this.plugin,
@@ -428,11 +429,12 @@ export class EncounterBlock extends MarkdownRenderChild {
             if (!encounter?.trim().length) continue;
             try {
                 const params: unknown = parseYaml(encounter);
-                new EncounterComponent(
+                const component = new EncounterComponent(
                     await this.parser.parse(params),
                     containerEl.createDiv("encounter-instance"),
                     this.plugin
                 );
+                this.register(() => { void unmount(component.instance); });
                 empty.detach();
             } catch (e) {
                 console.error(e);
@@ -473,13 +475,14 @@ export class EncounterBlock extends MarkdownRenderChild {
         }
         if (encounters.length) {
             empty.detach();
-            new EncounterTable({
+            const table = mount(EncounterTable, {
                 target: this.containerEl,
                 props: {
                     encounters,
                     plugin: this.plugin
                 }
             });
+            this.register(() => { void unmount(table); });
         }
         this.plugin.register(() => {
             this.containerEl.empty();

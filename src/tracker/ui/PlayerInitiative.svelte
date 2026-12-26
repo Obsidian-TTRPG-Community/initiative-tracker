@@ -1,27 +1,29 @@
 <script lang="ts">
-    import { createEventDispatcher, onMount } from "svelte";
+    import { fromAction } from "svelte/attachments";
+    import { preventDefault } from 'svelte/legacy';
+
+    import { onMount } from "svelte";
     import { get } from "svelte/store";
     import NumberEntry from "src/ui/NumberEntry.svelte";
     import { accessibleName } from "src/ui/tooltip";
     import { tracker } from "../stores/tracker";
     import { floatingPanel } from "./floating-panel";
 
-    const dispatch = createEventDispatcher<{ close: void }>();
     const limit = Number.MAX_SAFE_INTEGER;
     const title = "Set player initiative";
-    let panel: HTMLDivElement;
+    let panel: HTMLDivElement = $state();
 
     // Keep the order from opening the panel while the new rolls are entered.
-    let rows = tracker.getOrderedCreatures()
+    let rows = $state(tracker.getOrderedCreatures()
         .filter((creature) => creature.player)
         .map((creature) => ({
             creature,
             name: creature.getName(),
             original: creature.initiative,
             initiative: creature.initiative
-        }));
+        })));
 
-    $: valid = rows.every(({ initiative }) => Number.isFinite(initiative) && Math.abs(initiative) <= limit);
+    let valid = $derived(rows.every(({ initiative }) => Number.isFinite(initiative) && Math.abs(initiative) <= limit));
 
     onMount(() => (panel.querySelector<HTMLInputElement>(".initiative-row input") ?? panel).focus());
 
@@ -34,38 +36,42 @@
             )
             .map(({ creature, initiative }) => ({ creature, change: { initiative } }));
         if (updates.length) tracker.updateCreatures(...updates);
-        dispatch("close");
+        onClose?.();
     }
+    interface Props {
+        onClose?: () => void;
+    }
+    let { onClose }: Props = $props();
 </script>
 
-<div class="coz-tracker-panel player-initiative" role="dialog" aria-modal="false" tabindex="-1"
-    bind:this={panel} use:accessibleName={title} use:floatingPanel={{ centred: true }}
-    on:keydown={(event) => {
+<div class="coz-tracker-panel player-initiative" role="dialog" tabindex="-1" aria-modal="false"
+    bind:this={panel} {@attach fromAction(accessibleName, () => (title))} {@attach fromAction(floatingPanel, () => ({ centred: true }))}
+    onkeydown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
-        dispatch("close");
+        onClose?.();
     }}>
     <header>
         <strong>{title}</strong>
-        <button type="button" aria-label="Close player initiative" on:click={() => dispatch("close")}>×</button>
+        <button type="button" aria-label="Close player initiative" onclick={() => onClose?.()}>×</button>
     </header>
-    <form class="panel-form" on:submit|preventDefault={apply}>
+    <form class="panel-form" onsubmit={preventDefault(apply)}>
         <div class="panel-scroll">
             {#each rows as row (row.creature)}
                 <div class="initiative-row">
                     <span>{row.name}</span>
                     <NumberEntry label={`Initiative for ${row.name}`} value={row.initiative} showLabel={false}
-                        decimal sign="minus" compact on:set={(event) => row.initiative = Number(event.detail)}>
+                        decimal sign="minus" compact onSet={(event) => row.initiative = Number(event)}>
                         <input type="number" step="any" min={-limit} max={limit} required
                             aria-label={`Initiative for ${row.name}`} bind:value={row.initiative}
-                            on:focus={(event) => event.currentTarget.select()} />
+                            onfocus={(event) => event.currentTarget.select()} />
                     </NumberEntry>
                 </div>
             {/each}
         </div>
         {#if !valid}<p role="alert">Enter a valid initiative for each player.</p>{/if}
         <footer>
-            <button type="button" on:click={() => dispatch("close")}>Cancel</button>
+            <button type="button" onclick={() => onClose?.()}>Cancel</button>
             <button type="submit" class="mod-cta" disabled={!valid}>Apply initiative</button>
         </footer>
     </form>

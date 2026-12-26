@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { tracker } from "src/tracker/stores/tracker";
     import { accessibleName } from "src/ui/tooltip";
     import { encounter } from "../../stores/encounter";
@@ -9,28 +10,30 @@
 
     const plugin = getContext("plugin");
     const { data } = tracker;
-    $: rpgSystem = getRpgSystem(plugin, $data.rpgSystem);
+    let rpgSystem = $derived(getRpgSystem(plugin, $data.rpgSystem));
     const { levels } = players;
-    $: enc = new Map([...$encounter].filter(([creature]) => !creature.friendly));
-    $: filtered = [...$encounter].reduce((sum, [creature, count]) => sum + (creature.friendly ? count : 0), 0);
-    $: difficulty = rpgSystem.getEncounterDifficulty(enc, $levels);
-    $: thresholds = rpgSystem.getDifficultyThresholds($levels);
-    $: formattedXp = rpgSystem.formatDifficultyValue(difficulty.value, true);
-    $: additional = rpgSystem.getAdditionalDifficultyBudgets($levels);
+    let enc = $derived(new Map([...$encounter].filter(([creature]) => !creature.friendly)));
+    let filtered = $derived([...$encounter].reduce((sum, [creature, count]) => sum + (creature.friendly ? count : 0), 0));
+    let difficulty = $derived(rpgSystem.getEncounterDifficulty(enc, $levels));
+    let thresholds = $derived(rpgSystem.getDifficultyThresholds($levels));
+    let formattedXp = $derived(rpgSystem.formatDifficultyValue(difficulty.value, true));
+    let additional = $derived(rpgSystem.getAdditionalDifficultyBudgets($levels));
 </script>
 
-<section class="builder-difficulty" use:accessibleName={"Encounter difficulty summary"}>
+<section class="builder-difficulty" {@attach fromAction(accessibleName, () => ("Encounter difficulty summary"))}>
     <div class="section-heading"><h3 class="builder-section-heading">Encounter difficulty</h3><span>{rpgSystem.displayName}</span></div>
     <DifficultyGauge detailed {difficulty} {thresholds} system={ $data.rpgSystem}
         labels={rpgSystem.systemDifficulties} unit={rpgSystem.valueUnit} {formattedXp}>
-        <svelte:fragment slot="details">{#if additional.length}
-            <dl>{#each additional as budget}
-                <div><dt>{budget.displayName}</dt><dd>{budget.unit ? `${budget.minValue.toLocaleString()} ${budget.unit}` : rpgSystem.formatDifficultyValue(budget.minValue, true)}</dd></div>
-            {/each}</dl>
-        {/if}</svelte:fragment>
+        {#snippet details()}
+                {#if additional.length}
+                <dl>{#each additional as budget}
+                    <div><dt>{budget.displayName}</dt><dd>{budget.unit ? `${budget.minValue.toLocaleString()} ${budget.unit}` : rpgSystem.formatDifficultyValue(budget.minValue, true)}</dd></div>
+                {/each}</dl>
+            {/if}
+            {/snippet}
     </DifficultyGauge>
     <p class="party-context">
-        {$levels.length} enabled player{$levels.length === 1 ? "" : "s"}{#if filtered} Â· {filtered} allied creature{filtered === 1 ? "" : "s"} excluded{/if}
+        {$levels.length} enabled player{$levels.length === 1 ? "" : "s"}{#if filtered} · {filtered} allied creature{filtered === 1 ? "" : "s"} excluded{/if}
     </p>
 </section>
 

@@ -1,29 +1,45 @@
 <script lang="ts">
-    import { createEventDispatcher, onMount, tick } from "svelte";
+    import { fromAction } from "svelte/attachments";
+    import { stopPropagation } from 'svelte/legacy';
+
+    import { onMount, tick } from "svelte";
     import { popover } from "src/tracker/ui/popover";
     import { prefersTouchInput } from "src/tracker/ui/viewport";
     import { accessibleName } from "./tooltip";
     import NumberPad from "./NumberPad.svelte";
 
-    export let label: string;
-    export let value: string | number | number[] = "";
-    export let showLabel = true;
-    export let decimal = false;
-    export let sign: "none" | "minus" | "both" = "none";
-    export let allowEmpty = false;
-    export let allowText = false;
-    export let min = -Infinity;
-    export let max = Infinity;
-    export let placeholder = "Enter number";
-    export let compact = false;
+    interface Props {
+        onSet?: (value: string) => void;
+        label: string;
+        value?: string | number | number[];
+        showLabel?: boolean;
+        decimal?: boolean;
+        sign?: "none" | "minus" | "both";
+        allowEmpty?: boolean;
+        allowText?: boolean;
+        min?: any;
+        max?: any;
+        placeholder?: string;
+        compact?: boolean;
+        children?: import('svelte').Snippet;
+    }
 
-    const dispatch = createEventDispatcher<{ set: string }>();
-    let wrapper: HTMLElement, anchor: HTMLButtonElement, panel: HTMLElement;
-    let pad: NumberPad, textInput: HTMLInputElement;
-    let touch = false, open = false, typing = false, replace = false, draft = "";
-    $: display = Array.isArray(value) ? JSON.stringify(value) : String(value ?? "");
-    $: numericDraft = isValidNumber(draft, decimal, sign, min, max);
-    $: canSet = numericDraft || (typing ? !!draft.trim() : false) || (allowEmpty && !draft.trim());
+    let { onSet, label,
+        value = "",
+        showLabel = true,
+        decimal = false,
+        sign = "none",
+        allowEmpty = false,
+        allowText = false,
+        min = -Infinity,
+        max = Infinity,
+        placeholder = "Enter number",
+        compact = false,
+        children }: Props = $props();
+
+    let wrapper: HTMLElement = $state(), anchor: HTMLButtonElement = $state(), panel: HTMLElement = $state();
+    let pad: NumberPad = $state(), textInput: HTMLInputElement = $state();
+    let touch = $state(false), open = $state(false), typing = $state(false), replace = $state(false), draft = $state("");
 
     function isValidNumber(text: string, decimal: boolean, sign: string, min: number, max: number) {
         const number = Number(text);
@@ -52,7 +68,7 @@
     function finish() {
         if (!canSet) return;
         const prefix = sign === "both" && draft[0] === "+" ? "+" : "";
-        dispatch("set", numericDraft ? prefix + Number(draft) : draft.trim());
+        onSet?.(numericDraft ? prefix + Number(draft) : draft.trim());
         close();
         anchor.focus({ preventScroll: true });
     }
@@ -63,22 +79,25 @@
             finish();
         } else if (!typing) pad?.keydown(event);
     }
+    let display = $derived(Array.isArray(value) ? JSON.stringify(value) : String(value ?? ""));
+    let numericDraft = $derived(isValidNumber(draft, decimal, sign, min, max));
+    let canSet = $derived(numericDraft || (typing ? !!draft.trim() : false) || (allowEmpty && !draft.trim()));
 </script>
 
-<span class="number-entry" class:compact bind:this={wrapper}>
+<span class={["number-entry", { "compact": compact }]}  bind:this={wrapper}>
     {#if showLabel}<span class="field-label">{label}</span>{/if}
     {#if touch}
         <button type="button" class="number-trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={open} bind:this={anchor}
-            on:click|stopPropagation={begin}>{display || placeholder}</button>
+            onclick={stopPropagation(begin)}>{display || placeholder}</button>
     {:else}
-        <slot />
+        {@render children?.()}
     {/if}
 </span>
 
 {#if open}
     <section class="coz-tracker-panel number-panel" role="dialog" tabindex="-1" bind:this={panel}
-        use:accessibleName={label} use:popover={{anchor, close, placement:"top"}} on:keydown={keys}>
-        <header><strong>{label}</strong><button type="button" aria-label="Close number entry" on:click={close}>×</button></header>
+        {@attach fromAction(accessibleName, () => (label))} {@attach fromAction(popover, () => ({anchor, close, placement: "top" as const}))} onkeydown={keys}>
+        <header><strong>{label}</strong><button type="button" aria-label="Close number entry" onclick={close}>×</button></header>
         {#if typing}
             <input aria-label={label} bind:this={textInput} bind:value={draft} />
         {:else}
@@ -86,9 +105,9 @@
         {/if}
         <div class="panel-scroll">
             {#if !typing}<NumberPad bind:this={pad} bind:value={draft} bind:replace {decimal} {sign} />{/if}
-            {#if allowText && !typing}<button class="keyboard-option" type="button" on:click={useKeyboard}>Enter text</button>{/if}
+            {#if allowText && !typing}<button class="keyboard-option" type="button" onclick={useKeyboard}>Enter text</button>{/if}
         </div>
-        <footer><button type="button" on:click={close}>Cancel</button><button class="mod-cta" type="button" disabled={!canSet} on:click={finish}>Set</button></footer>
+        <footer><button type="button" onclick={close}>Cancel</button><button class="mod-cta" type="button" disabled={!canSet} onclick={finish}>Set</button></footer>
     </section>
 {/if}
 

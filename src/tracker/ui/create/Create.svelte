@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+
+
     import {
         ExtraButtonComponent,
         Notice,
@@ -19,23 +22,40 @@
     import NumberEntry from "src/ui/NumberEntry.svelte";
     import { prefersTouchInput } from "../viewport";
 
-    let creature: Creature = new Creature({});
-    export let amount = 1;
-    export let plugin: InitiativeTracker;
-    export let adding: Writable<Array<[Creature, number]>>;
-    export let editing: Writable<Creature>;
-    export let isEditing: boolean;
-    export let displayName = "";
+    let creature: Creature = $state(new Creature({}));
 
-    export let modifier = "0";
-
-    $: if ($editing) creature = $editing;
-
-    $: {
-        if (Platform.isMobile) {
-            $adding.splice(0, 1, [creature, amount]);
-        }
+    interface Props {
+        amount?: number;
+        plugin: InitiativeTracker;
+        adding: Writable<Array<[Creature, number]>>;
+        editing: Writable<Creature>;
+        isEditing: boolean;
+        displayName?: string;
+        modifier?: string;
     }
+
+    let {
+        amount = $bindable(1),
+        plugin,
+        adding,
+        editing,
+        isEditing,
+        displayName = $bindable(""),
+        modifier = $bindable("0")
+    }: Props = $props();
+
+    $effect.pre(() => {
+        if ($editing) creature = $editing;
+    });
+
+    $effect.pre(() => {
+        if (Platform.isMobile) {
+            const row = $adding[0];
+            if (row?.[0] !== creature || row?.[1] !== amount) {
+                $adding = [[creature, amount], ...$adding.slice(1)];
+            }
+        }
+    });
 
     const prior = modifier;
     const saveButton = (node: HTMLElement) => {
@@ -139,6 +159,21 @@
                 creature = new Creature({});
             });
     };
+    // The draft is a class instance. Keep the rendered values reactive while
+    // writing each edit through to that exact draft for Save and Cancel.
+    let hp = $derived(creature.hp);
+    let ac = $derived(creature.ac);
+    let initiative = $derived(creature.initiative);
+    function setHp(value: number) {
+        hp = creature.hp = value;
+    }
+    function setAc(value: string | number) {
+        ac = creature.ac = value;
+        creature.dirty_ac = true;
+    }
+    function setInitiative(value: number) {
+        initiative = creature.initiative = value;
+    }
     const diceButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
             .setIcon(DICE)
@@ -149,10 +184,10 @@
                     new Notice("Enter a numeric initiative modifier or an array of numbers.");
                     return;
                 }
-                creature.initiative = plugin.getInitiativeValue(parsedModifier);
+                setInitiative(plugin.getInitiativeValue(parsedModifier));
             });
     };
-    let nameInput: TextComponent, displayNameInput: HTMLInputElement;
+    let nameInput: TextComponent, displayNameInput: HTMLInputElement = $state();
     const name = (node: HTMLElement) => {
         nameInput = new TextComponent(node)
             .setValue(creature.name)
@@ -187,13 +222,15 @@
 
     onMount(() => {
         if (isEditing) {
-            setImmediate(() => {
-                if (displayNameInput?.isConnected && !prefersTouchInput(displayNameInput.ownerDocument.defaultView)) displayNameInput.focus();
+            queueMicrotask(() => {
+                if (!displayNameInput?.isConnected) return;
+                if (!prefersTouchInput(displayNameInput.ownerDocument.defaultView)) displayNameInput.focus();
                 createModal();
             });
         } else {
             createModal();
         }
+        return () => modal?.close();
     });
     const hideToggle = (div: HTMLDivElement) => {
         new ToggleComponent(div)
@@ -216,13 +253,13 @@
     <div class="create-new">
         <div>
             <label for="add-name">Creature</label>
-            <div use:name id="add-name" />
+            <div {@attach fromAction(name)} id="add-name"></div>
         </div>
         <div>
             <label for="add-display">Display Name</label>
             <input
                 value={isEditing ? displayName : creature.display ?? ""}
-                on:input={(event) => {
+                oninput={(event) => {
                     if (isEditing) displayName = event.currentTarget.value;
                     else creature.display = event.currentTarget.value;
                 }}
@@ -234,10 +271,10 @@
             />
         </div>
         <div>
-            <label for="add-hp">HP</label><NumberEntry label="HP" value={creature.hp} showLabel={false} decimal min={0}
-                on:set={(event) => creature.hp = Number(event.detail)}>
+            <label for="add-hp">HP</label><NumberEntry label="HP" value={hp} showLabel={false} decimal min={0}
+                onSet={(value) => setHp(Number(value))}>
             <input
-                bind:value={creature.hp}
+                bind:value={() => hp, setHp}
                 id="add-hp"
                 type="number"
                 name="hp"
@@ -255,11 +292,10 @@
             />
         </div>
         <div>
-            <label for="add-ac">AC</label><NumberEntry label="AC" value={creature.ac} showLabel={false} decimal sign="minus" allowText
-                on:set={(event) => { creature.ac = event.detail; creature.dirty_ac = true; }}>
+            <label for="add-ac">AC</label><NumberEntry label="AC" value={ac} showLabel={false} decimal sign="minus" allowText
+                onSet={setAc}>
             <input
-                bind:value={creature.ac}
-                on:change={() => (creature.dirty_ac = true)}
+                bind:value={() => ac, setAc}
                 id="add-ac"
                 name="ac"
                 type="text"
@@ -268,7 +304,7 @@
         </div>
         <div>
             <label for="add-mod">Modifier</label><NumberEntry label="Modifier" value={modifier} showLabel={false} decimal sign="minus" allowText
-                on:set={(event) => modifier = event.detail}>
+                onSet={(event) => modifier = event}>
             <input
                 bind:value={modifier}
                 id="add-mod"
@@ -279,36 +315,36 @@
         </div>
 
         <div class="initiative">
-            <label for="add-init">Initiative</label><NumberEntry label="Initiative" value={creature.initiative} showLabel={false} decimal sign="minus"
-                on:set={(event) => creature.initiative = Number(event.detail)}>
+            <label for="add-init">Initiative</label><NumberEntry label="Initiative" value={initiative} showLabel={false} decimal sign="minus"
+                onSet={(value) => setInitiative(Number(value))}>
             <input
-                bind:value={creature.initiative}
+                bind:value={() => initiative, setInitiative}
                 id="add-init"
                 type="number"
                 name="initiative"
                 tabindex="0"
             /></NumberEntry>
-            <div class="dice" use:diceButton />
+            <div class="dice" {@attach fromAction(diceButton)}></div>
         </div>
 
         {#key creature}
             <div>
                 <label for="add-mod">Static Initiative</label>
-                <div use:staticToggle />
+                <div {@attach fromAction(staticToggle)}></div>
             </div>
             <div>
                 <label for="add-mod">Hidden</label>
-                <div use:hideToggle />
+                <div {@attach fromAction(hideToggle)}></div>
             </div>
             <div>
                 <label for="add-mod">Friendly</label>
-                <div use:friendToggle />
+                <div {@attach fromAction(friendToggle)}></div>
             </div>
         {/key}
 
         <div class="amount">
             <label for="add-amount">Amount</label><NumberEntry label="Amount" value={amount} showLabel={false} min={1}
-                on:set={(event) => amount = Number(event.detail)}>
+                onSet={(event) => amount = Number(event)}>
             <input
                 bind:value={amount}
                 id="add-amount"
@@ -320,11 +356,11 @@
     </div>
     {#if !isEditing && !Platform.isMobile}
         <div class="context-buttons">
-            <div use:cancelButton class="add-button cancel-button" />
+            <div {@attach fromAction(cancelButton)} class="add-button cancel-button"></div>
             {#if $editing}
-                <div class="add-button" use:editButton />
+                <div class="add-button" {@attach fromAction(editButton)}></div>
             {:else}
-                <div class="add-button" use:saveButton />
+                <div class="add-button" {@attach fromAction(saveButton)}></div>
             {/if}
         </div>
     {/if}

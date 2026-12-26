@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import {
         type MenuItem,
         setIcon,
@@ -19,14 +20,14 @@
         RollPlayerInitiativeBehavior,
         STOP
     } from "src/utils";
-    import { createEventDispatcher, getContext } from "svelte";
+    import { getContext } from "svelte";
     import type InitiativeTracker from "src/main";
     import { tracker } from "../stores/tracker";
     import { tooltip } from "src/ui/tooltip";
     import PlayerInitiative from "./PlayerInitiative.svelte";
 
-    const { state, data, logFile, sort, party, ordered } = tracker;
-    $: hasTurns = $ordered.some(row => row.enabled);
+    const { state: inCombat, data, logFile, sort, party, ordered } = tracker;
+    let hasTurns = $derived($ordered.some(row => row.enabled));
 
     const desktop = Platform.isDesktop;
 
@@ -34,9 +35,8 @@
 
     const plugin = getContext<InitiativeTracker>("plugin");
 
-    const dispatch = createEventDispatcher();
-    let editingPlayerInitiative = false;
-    let playerInitiativeButton: HTMLButtonElement;
+    let editingPlayerInitiative = $state(false);
+    let playerInitiativeButton: HTMLButtonElement = $state();
 
     function closePlayerInitiative() {
         editingPlayerInitiative = false;
@@ -250,38 +250,45 @@
             leaf.openFile($logFile);
         }
     };
+    interface Props {
+        onAddCreatures?: () => void;
+        onSave?: () => void;
+        onLoad?: () => void;
+        onPlayerView?: () => void;
+    }
+    let { onAddCreatures, onSave, onLoad, onPlayerView }: Props = $props();
 </script>
 
 <div class="buttons">
     <div class="state">
-        {#if $state}
-            <button type="button" use:icon={STOP} use:tooltip={{text:"Stop combat",label:"Stop combat"}} on:click={() => tracker.setState(false)} />
-            <button type="button" use:icon={BACKWARD} use:tooltip={{text:"Previous turn",label:"Previous turn"}} disabled={!hasTurns} on:click={() => tracker.goToPrevious()} />
-            <button type="button" class="mod-cta" disabled={!hasTurns} on:click={() => tracker.goToNext()}><span use:icon={FORWARD} aria-hidden="true" /> Next turn</button>
+        {#if $inCombat}
+            <button aria-label={"Stop combat"} type="button" {@attach fromAction(icon, () => (STOP))} {@attach fromAction(tooltip, () => ({text:"Stop combat",label:"Stop combat"}))} onclick={() => tracker.setState(false)}></button>
+            <button aria-label={"Previous turn"} type="button" {@attach fromAction(icon, () => (BACKWARD))} {@attach fromAction(tooltip, () => ({text:"Previous turn",label:"Previous turn"}))} disabled={!hasTurns} onclick={() => tracker.goToPrevious()}></button>
+            <button type="button" class="mod-cta" disabled={!hasTurns} onclick={() => tracker.goToNext()}><span {@attach fromAction(icon, () => (FORWARD))} aria-hidden="true"></span> Next turn</button>
         {:else}
-            <button type="button" class="mod-cta" disabled={!hasTurns} on:click={() => tracker.setState(true)}><span use:icon={PLAY} aria-hidden="true" /> Start combat</button>
+            <button type="button" class="mod-cta" disabled={!hasTurns} onclick={() => tracker.setState(true)}><span {@attach fromAction(icon, () => (PLAY))} aria-hidden="true"></span> Start combat</button>
         {/if}
         {#if $ordered.some((creature) => creature.player)}
             <button type="button" aria-haspopup="dialog" aria-expanded={editingPlayerInitiative}
-                bind:this={playerInitiativeButton} on:click={() => editingPlayerInitiative = true}>Set player initiative</button>
+                bind:this={playerInitiativeButton} onclick={() => editingPlayerInitiative = true}>Set player initiative</button>
         {/if}
     </div>
     <div class="clean">
-        <button type="button" on:click={() => dispatch('add-creatures')}>Add</button>
-        <button type="button" on:click={() => dispatch('save')}>Save</button>
-        <button type="button" on:click={() => dispatch('load')}>Load</button>
+        <button type="button" onclick={() => onAddCreatures?.()}>Add</button>
+        <button type="button" onclick={() => onSave?.()}>Save</button>
+        <button type="button" onclick={() => onLoad?.()}>Load</button>
         {#if $logFile}
-            <button type="button" use:icon={"file-signature"} use:tooltip={{text:"Open log file",label:"Open log file"}} on:click={openLogFile} />
+            <button aria-label={"Open log file"} type="button" {@attach fromAction(icon, () => ("file-signature"))} {@attach fromAction(tooltip, () => ({text:"Open log file",label:"Open log file"}))} onclick={openLogFile}></button>
         {/if}
         {#if desktop}
-            <button type="button" use:icon={PLAYER_VIEW_ICON} use:tooltip={{text:"Open player view",label:"Open player view"}} on:click={() => dispatch("player-view")} />
+            <button aria-label={"Open player view"} type="button" {@attach fromAction(icon, () => (PLAYER_VIEW_ICON))} {@attach fromAction(tooltip, () => ({text:"Open player view",label:"Open player view"}))} onclick={() => onPlayerView?.()}></button>
         {/if}
-        <button type="button" use:icon={"ellipsis-vertical"} use:tooltip={{text:"More tracker actions",label:"More tracker actions"}} on:click={open} />
+        <button aria-label={"More tracker actions"} type="button" {@attach fromAction(icon, () => ("ellipsis-vertical"))} {@attach fromAction(tooltip, () => ({text:"More tracker actions",label:"More tracker actions"}))} onclick={open}></button>
     </div>
 </div>
 
 {#if editingPlayerInitiative}
-    <PlayerInitiative on:close={closePlayerInitiative} />
+    <PlayerInitiative onClose={closePlayerInitiative} />
 {/if}
 
 <style>

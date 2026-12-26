@@ -1,15 +1,20 @@
 <script lang="ts">
-    import { ExtraButtonComponent, setIcon } from "obsidian";
+    import { fromAction } from "svelte/attachments";
+    import { setIcon } from "obsidian";
     import type { Condition } from "src/types/creatures";
-    import { createEventDispatcher } from "svelte";
-    import { conditionAmount } from "src/utils/conditions";
-    
-    const dispatch = createEventDispatcher<{ changeAmount: number; remove: void }>();
 
-    export let status: Condition;
-    $: amount = conditionAmount(status);
+    import { conditionAmount } from "src/utils/conditions";
+
+    interface Props {
+        onChangeAmount?: (value: number) => void;
+        onRemove?: () => void;
+        status: Condition;
+    }
+
+    let { onChangeAmount, onRemove, status }: Props = $props();
+    let amount = $derived(conditionAmount(status));
     const deleteIcon = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("cross-in-box");
+        setIcon(node, "cross-in-box");
     };
     const minus = (node: HTMLElement) => {
         setIcon(node, "minus");
@@ -19,25 +24,23 @@
     };
 </script>
 
-<!-- svelte-ignore a11y-unknown-aria-attribute -->
 <div class="tag">
     <span
-        aria-label-classes="initiative-tracker-condition-tooltip"
+        data-tooltip-classes="initiative-tracker-condition-tooltip"
         aria-label={status.description?.length ? status.description : null}
         >{status.name}</span
     >
     {#if status.hasAmount}
         <div class="amount">
-            <div
+            <button type="button" aria-label={`Decrease ${status.name}`}
                 class="icon"
-                use:minus
-                on:click={() => dispatch("changeAmount", amount - 1)}
-            />
+                {@attach fromAction(minus)}
+                onclick={(event) => { event.stopPropagation(); onChangeAmount?.(amount - 1); }}></button>
             <span>{amount}</span>
-            <div class="icon" use:plus on:click={() => dispatch("changeAmount", amount + 1)} />
+            <button type="button" aria-label={`Increase ${status.name}`} class="icon" {@attach fromAction(plus)} onclick={(event) => { event.stopPropagation(); onChangeAmount?.(amount + 1); }}></button>
         </div>
     {/if}
-    <div use:deleteIcon on:click={() => dispatch("remove")} />
+    <button type="button" aria-label={`Remove ${status.name}`} class="clickable-icon" {@attach fromAction(deleteIcon)} onclick={(event) => { event.stopPropagation(); onRemove?.(); }}></button>
 </div>
 
 <style>

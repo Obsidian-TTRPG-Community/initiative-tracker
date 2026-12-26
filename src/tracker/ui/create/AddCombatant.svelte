@@ -1,23 +1,32 @@
 <script lang="ts">
-    import { setContext, createEventDispatcher } from 'svelte';
+    import { untrack } from "svelte";
+    import { preventDefault } from 'svelte/legacy';
+
+    import { setContext } from 'svelte';
     import { get } from 'svelte/store';
     import type InitiativeTracker from 'src/main';
     import { Creature, isInitiativeModifier } from 'src/utils/creature';
     import { sharesInitiative } from 'src/utils/shared-initiative';
     import { tracker } from '../../stores/tracker';
     import NumberEntry from 'src/ui/NumberEntry.svelte';
-    export let plugin: InitiativeTracker;
+    interface Props {
+        onClose?: () => void;
+        plugin: InitiativeTracker;
+    }
+
+    let { onClose, plugin: initialPlugin }: Props = $props();
+    const plugin = untrack(() => initialPlugin);
     setContext('plugin', plugin);
-    const dispatch = createEventDispatcher();
-    let role = 'enemy', query = '', name = '', hp = '1', ac = '10', modifier = '0', level = '1', quantity = '1', initiative = '';
+
+    let role = $state('enemy'), query = $state(''), name = $state(''), hp = $state('1'), ac = $state('10'), modifier = $state('0'), level = $state('1'), quantity = $state('1'), initiative = $state('');
     const npcDefault = plugin.data.addInitiativeMode ?? 'roll';
-    let rollMode = npcDefault;
-    let source: any = {}, hidden = false, fixed = false, error = '';
+    let rollMode = $state(npcDefault);
+    let source: any = {}, hidden = $state(false), fixed = $state(false), error = $state('');
     // A form override lasts for this Add only. Explicit HP wins over the default.
-    let rollHP = plugin.data.rollHP ?? false;
-    let manualHP = false;
-    $: catalogue = role === 'player' ? [...(plugin.players?.values() ?? [])] : (plugin.bestiary ?? []);
-    $: matches = query.trim() ? catalogue.filter(c => c.name?.toLowerCase().includes(query.toLowerCase())).slice(0, 20) : [];
+    let rollHP = $state(plugin.data.rollHP ?? false);
+    let manualHP = $state(false);
+    let catalogue = $derived(role === 'player' ? [...(plugin.players?.values() ?? [])] : (plugin.bestiary ?? []));
+    let matches = $derived(query.trim() ? catalogue.filter(c => c.name?.toLowerCase().includes(query.toLowerCase())).slice(0, 20) : []);
     function choose(item: any) {
         manualHP = false;
         const creature = Creature.from(item);
@@ -59,49 +68,49 @@
             items.push(item);
         }
         tracker.addPrepared(plugin, role !== 'player' && rollHP && !manualHP, ...items);
-        dispatch('close');
+        onClose?.();
     }
 </script>
-<form class="coz-add-combatant" on:submit|preventDefault={add}>
+<form class="coz-add-combatant" onsubmit={preventDefault(add)}>
     <h3>Add to this encounter</h3>
     <p>Existing turns and initiatives stay in place. This does not change your saved party.</p>
-    <label>Combatant type<select aria-label="Combatant type" value={role} on:change={event => changeRole(event.currentTarget.value)}><option value="enemy">Enemy</option><option value="ally">Ally</option><option value="player">Player</option></select></label>
+    <label>Combatant type<select aria-label="Combatant type" value={role} onchange={event => changeRole(event.currentTarget.value)}><option value="enemy">Enemy</option><option value="ally">Ally</option><option value="player">Player</option></select></label>
     <label>{role === 'player' ? 'Search saved players' : 'Search bestiary'}<input type="search" bind:value={query} placeholder="Search, or enter details below" /></label>
-    {#if query.trim()}<div class="search-results">{#each matches as item}<button type="button" on:click={() => choose(item)}>{item.name}</button>{:else}<small>No matches. Enter a name and stats below.</small>{/each}</div>{/if}
+    {#if query.trim()}<div class="search-results">{#each matches as item}<button type="button" onclick={() => choose(item)}>{item.name}</button>{:else}<small>No matches. Enter a name and stats below.</small>{/each}</div>{/if}
     <label>Name<input bind:value={name} required /></label>
     <div class="fields">
-        <NumberEntry label="HP" value={hp} decimal min={0} on:set={(event) => { hp = event.detail; manualHP = true; }}>
-            <input aria-label="HP" type="number" min="0" step="any" bind:value={hp} on:input={() => manualHP = true} required />
+        <NumberEntry label="HP" value={hp} decimal min={0} onSet={(event) => { hp = event; manualHP = true; }}>
+            <input aria-label="HP" type="number" min="0" step="any" bind:value={hp} oninput={() => manualHP = true} required />
         </NumberEntry>
-        <NumberEntry label="AC" value={ac} decimal sign="minus" allowText on:set={(event) => ac = event.detail}>
+        <NumberEntry label="AC" value={ac} decimal sign="minus" allowText onSet={(event) => ac = event}>
             <input aria-label="AC" bind:value={ac} required />
         </NumberEntry>
         {#if role === 'player'}
-            <NumberEntry label="Level" value={level} min={1} on:set={(event) => level = event.detail}>
+            <NumberEntry label="Level" value={level} min={1} onSet={(event) => level = event}>
                 <input aria-label="Level" type="number" min="1" bind:value={level} />
             </NumberEntry>
         {:else}
-            <NumberEntry label="Quantity" value={quantity} min={1} max={1000} on:set={(event) => quantity = event.detail}>
+            <NumberEntry label="Quantity" value={quantity} min={1} max={1000} onSet={(event) => quantity = event}>
                 <input aria-label="Quantity" type="number" min="1" max="1000" bind:value={quantity} />
             </NumberEntry>
         {/if}
     </div>
     <div class="fields">
-        <NumberEntry label="Initiative modifier" value={modifier} decimal sign="minus" allowText on:set={(event) => modifier = event.detail}>
+        <NumberEntry label="Initiative modifier" value={modifier} decimal sign="minus" allowText onSet={(event) => modifier = event}>
             <input aria-label="Initiative modifier" bind:value={modifier} />
         </NumberEntry>
         <label>Initiative method<select aria-label="Initiative method" bind:value={rollMode}><option value="manual">Enter manually</option><option value="roll">Roll initiative</option></select></label>
     </div>
     {#if rollMode === 'manual'}
-        <NumberEntry label="Initiative" value={initiative} decimal sign="minus" on:set={(event) => initiative = event.detail}>
+        <NumberEntry label="Initiative" value={initiative} decimal sign="minus" onSet={(event) => initiative = event}>
             <input aria-label="Initiative" type="number" step="any" bind:value={initiative} required />
         </NumberEntry>
     {:else}<small>Only the new combatants are rolled. With shared initiative enabled, matching creatures join their existing initiative.</small>{/if}
     <details><summary>More options</summary><label class="inline"><input type="checkbox" bind:checked={hidden} />Hidden from player view</label><label class="inline"><input type="checkbox" bind:checked={fixed} />Keep initiative fixed when rerolling</label>
     {#if plugin.canUseDiceRoller && role !== 'player'}<label class="inline"><input type="checkbox" checked={rollHP && !manualHP}
-        on:change={event => { rollHP = event.currentTarget.checked; manualHP = false; }} />Roll HP from available hit dice</label>{/if}</details>
+        onchange={event => { rollHP = event.currentTarget.checked; manualHP = false; }} />Roll HP from available hit dice</label>{/if}</details>
     {#if error}<p role="alert">{error}</p>{/if}
-    <footer><button type="button" on:click={() => dispatch('close')}>Cancel</button><button class="mod-cta" type="submit">Add to encounter</button></footer>
+    <footer><button type="button" onclick={() => onClose?.()}>Cancel</button><button class="mod-cta" type="submit">Add to encounter</button></footer>
 </form>
 <style>
 .coz-add-combatant { display:flex;flex-direction:column;gap:12px; } h3 { margin:0;font-size:1.1rem; } p,small { margin:0;color:var(--text-muted);line-height:1.45; }

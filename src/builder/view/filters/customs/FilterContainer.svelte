@@ -1,11 +1,11 @@
 <script lang="ts">
+    import FilterContainer from './FilterContainer.svelte';
+
+
     import {
         type BuiltFilterStore,
         FilterType,
         type LayoutItem,
-        type OptionsFilterStore,
-        type RangeFilterStore,
-        type StringFilterStore
     } from "src/builder/stores/filter/filter";
     import { getContext } from "svelte";
     import Range from "./Range.svelte";
@@ -14,20 +14,25 @@
 
     const filterStore = getContext<BuiltFilterStore>("filters");
     const { filters } = filterStore;
-    export let layout: LayoutItem;
-
-    let filter: RangeFilterStore | OptionsFilterStore | StringFilterStore;
-    $: {
-        if (!("nested" in layout)) {
-            filter = $filters.get(layout.id);
-        }
+    interface Props {
+        layout: LayoutItem;
     }
+
+    let { layout }: Props = $props();
+
+    let filter = $derived.by(() => {
+        if ("nested" in layout) return;
+        const store = $filters.get(layout.id);
+        // Catalogue refreshes replace the options on the same writable.
+        // Publish fresh metadata while retaining the selection and subscription.
+        return store && { ...store };
+    });
 </script>
 
 {#if "nested" in layout}
     <div class="nested-filter-container">
         {#each layout.nested as nested}
-            <svelte:self layout={nested} />
+            <FilterContainer layout={nested} />
         {/each}
     </div>
 {:else if filter}

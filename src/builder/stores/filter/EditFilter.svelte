@@ -1,4 +1,8 @@
 <script lang="ts">
+    import { untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
+
+
     import {
         ExtraButtonComponent,
         Notice,
@@ -6,19 +10,24 @@
         TextComponent
     } from "obsidian";
     import { type Filter, FilterType } from "./filter";
-    import copy from "fast-copy";
-    import { createEventDispatcher } from "svelte";
+    import { copy } from "fast-copy";
+
     import DraggableField from "./DraggableField.svelte";
     import { writable } from "svelte/store";
 
-    export let filter: Filter;
-    export let original: Filter;
+    interface Props {
+        onCancel?: () => void;
+        onSave?: (filter: Filter) => void;
+        original: Filter;
+    }
 
-    const dispatch = createEventDispatcher<{ cancel: null; update: Filter; save: null }>();
+    let { onCancel, onSave, original }: Props = $props();
+    let filter = $state(untrack(() => copy(original)));
 
     const reset = (node: HTMLElement) => {
         new Setting(node).setName("Reset").addExtraButton((b) => {
             b.setIcon("reset").onClick(() => {
+                $field = "";
                 filter = copy(original);
             });
         });
@@ -51,11 +60,12 @@
         });
     };
     let field = writable(""),
-        addField: ExtraButtonComponent;
-    $: addField?.setDisabled(!$field?.length);
+        addField: ExtraButtonComponent = $state();
+    $effect.pre(() => {
+        addField?.setDisabled(!$field?.length);
+    });
 
     const fields = (node: HTMLElement) => {
-        const opts = filter;
         let input: TextComponent;
         new Setting(node)
             .setName("Fields")
@@ -65,7 +75,7 @@
             .addExtraButton(
                 (b) =>
                     (addField = b.setIcon("plus-circle").onClick(() => {
-                        if (opts.fields.includes($field)) {
+                        if (filter.fields.includes($field)) {
                             new Notice(
                                 createFragment((e) => {
                                     e.createSpan({ text: "The field " });
@@ -77,8 +87,7 @@
                             );
                             return;
                         }
-                        opts.fields = [...opts.fields, $field];
-                        filter = { ...filter };
+                        filter.fields = [...filter.fields, $field];
                         $field = "";
                         input.setValue($field);
                     }))
@@ -94,13 +103,18 @@
         });
     };
     const options = (node: HTMLElement) => {
-        new Setting(node)
-            .setName("Options")
-            .addText((t) => t)
-            .addExtraButton((b) => b.setIcon("plus-circle"));
+        let input: TextComponent;
+        new Setting(node).setName("Options")
+            .addText(t => { input = t; })
+            .addExtraButton(b => b.setIcon("plus-circle").onClick(() => {
+                const value = input.inputEl.value.trim();
+                if (!value || filter.type !== FilterType.Options || filter.options.some(v => String(v) === value)) return;
+                filter.options = [...filter.options, value];
+                input.setValue("");
+            }));
     };
-    const updateOptions = (fields: string[]) => {
-        filter.options = fields;
+    const updateOptions = (fields: (string | number)[]) => {
+        if (filter.type === FilterType.Options) filter.options = fields;
     };
     const range = (node: HTMLElement) => {
         if (filter.type != FilterType.Range) return;
@@ -124,36 +138,37 @@
                         ).inputEl.type = "number")
             );
     };
-    $: dispatch("update", filter);
 </script>
 
-<div use:reset />
-<div use:type />
-<div use:text />
-<div use:fields />
+<div {@attach fromAction(reset)}></div>
 {#key filter}
+    <div {@attach fromAction(type)}></div>
+    <div {@attach fromAction(text)}></div>
+    <div {@attach fromAction(fields)}></div>
     <DraggableField
         fields={filter.fields}
-        on:update={(evt) => updateFields(evt.detail)}
+        onUpdate={(evt) => updateFields(evt)}
     />
-    <div use:derive />
+    {#key filter.type}
+        <div {@attach fromAction(derive)}></div>
+    {/key}
     {#if filter.type === FilterType.Options && filter.derive}
         <label><input type="checkbox" bind:checked={filter.contextual} />
             Limit choices to creatures matching the other filters</label>
     {/if}
     {#if !filter.derive}
         {#if filter.type == FilterType.Range}
-            <div use:range />
+            <div {@attach fromAction(range)}></div>
         {:else if filter.type == FilterType.Options}
-            <div use:options />
+            <div {@attach fromAction(options)}></div>
             <DraggableField
                 fields={filter.options}
-                on:update={(evt) => updateOptions(evt.detail)}
+                onUpdate={(evt) => updateOptions(evt)}
             />
         {/if}
     {/if}
 {/key}
 <div class="cancel-button">
-    <button type="button" on:click={() => dispatch("cancel")}>Cancel</button>
-    <button type="button" class="mod-cta" on:click={() => dispatch("save")}>Save filter</button>
+    <button type="button" onclick={() => onCancel?.()}>Cancel</button>
+    <button type="button" class="mod-cta" onclick={() => onSave?.($state.snapshot(filter))}>Save filter</button>
 </div>

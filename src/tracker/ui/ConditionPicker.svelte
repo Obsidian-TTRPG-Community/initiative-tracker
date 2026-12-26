@@ -1,28 +1,30 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+
     import { Scope, setIcon } from "obsidian";
-    import { createEventDispatcher, getContext, onDestroy, tick } from "svelte";
+    import { getContext, onDestroy, tick } from "svelte";
     import type InitiativeTracker from "src/main";
     import { getId } from "src/utils/creature";
 
-    export let names: string[];
-    export let value: string;
+    interface Props {
+        onAdd?: () => void;
+        names: string[];
+        value: string;
+    }
 
-    const dispatch = createEventDispatcher<{ add: void }>();
+    let { onAdd, names, value = $bindable() }: Props = $props();
+
     const { keymap, scope: appScope } = getContext<InitiativeTracker>("plugin").app;
     const scope = new Scope(appScope);
     scope.register([], "Escape", dismiss);
     const inputId = "initiative-condition-" + getId();
     const listId = inputId + "-options";
     const chevron = (node: HTMLElement) => { setIcon(node, "chevron-down"); };
-    let input: HTMLInputElement;
-    let list: HTMLDivElement;
-    let open = false;
-    let active = -1;
+    let input: HTMLInputElement = $state();
+    let list: HTMLDivElement = $state();
+    let open = $state(false);
+    let active = $state(-1);
     let scoped = false;
-    $: query = value.trim().toLowerCase();
-    $: matches = names.filter(name => name.toLowerCase().includes(query));
-    $: expanded = open && matches.length > 0;
-    $: useScope(expanded);
     onDestroy(() => useScope(false));
 
     function useScope(use: boolean) {
@@ -51,7 +53,7 @@
 
     function add() {
         close();
-        dispatch("add");
+        onAdd?.();
     }
 
     // The host can move focus during capture, before the field handles Escape.
@@ -81,6 +83,12 @@
             else add();
         }
     }
+    let query = $derived(value.trim().toLowerCase());
+    let matches = $derived(names.filter(name => name.toLowerCase().includes(query)));
+    let expanded = $derived(open && matches.length > 0);
+    $effect.pre(() => {
+        useScope(expanded);
+    });
 </script>
 
 <div class="input-status">
@@ -91,19 +99,19 @@
                 aria-autocomplete="list" aria-controls={listId} aria-expanded={expanded}
                 aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
                 bind:this={input} bind:value
-                on:focus={() => open = true} on:click={() => open = true}
-                on:input={() => { active = -1; open = true; }} on:blur={close} on:keydown={keydown} />
+                onfocus={() => open = true} onclick={() => open = true}
+                oninput={() => { active = -1; open = true; }} onblur={close} onkeydown={keydown} />
             <button type="button" class="condition-toggle" aria-label="Show available conditions" tabindex="-1"
-                aria-controls={listId} aria-expanded={expanded} use:chevron
-                on:mousedown|preventDefault on:click={toggle} />
+                aria-controls={listId} aria-expanded={expanded} {@attach fromAction(chevron)}
+                onmousedown={(event) => event.preventDefault()} onclick={toggle}></button>
         </div>
-        <button type="button" disabled={!value.trim()} on:click={add}>Add to effect</button>
+        <button type="button" disabled={!value.trim()} onclick={add}>Add to effect</button>
     </div>
     {#if expanded}
         <div class="condition-options" role="listbox" aria-label="Available conditions" id={listId} bind:this={list}>
             {#each matches as name, index}
                 <button type="button" role="option" tabindex="-1" id={`${listId}-${index}`}
-                    aria-selected={active === index} on:mousedown|preventDefault on:click={() => select(name)}>{name}</button>
+                    aria-selected={active === index} onmousedown={(event) => event.preventDefault()} onclick={() => select(name)}>{name}</button>
             {/each}
         </div>
     {/if}

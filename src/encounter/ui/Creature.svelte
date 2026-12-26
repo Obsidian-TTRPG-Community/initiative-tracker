@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { setIcon } from "obsidian";
     import type InitiativeTracker from "src/main";
     import { FRIENDLY, HIDDEN, RANDOM_HP, getRpgSystem } from "src/utils";
@@ -8,10 +9,21 @@
     const plugin = getContext<InitiativeTracker>("plugin");
     const rpgSystem = getRpgSystem(plugin);
 
-    export let creature: Creature;
-    export let count: string | number;
-    export let xp: number;
-    export let shouldShowRoll: boolean;
+    interface Props {
+        creature: Creature;
+        count: string | number;
+        xp: number;
+        shouldShowRoll: boolean;
+        children?: import('svelte').Snippet;
+    }
+
+    let {
+        creature,
+        count,
+        xp,
+        shouldShowRoll,
+        children
+    }: Props = $props();
 
     const rollEl = (node: HTMLElement) => {
         setIcon(node, RANDOM_HP);
@@ -24,24 +36,24 @@
     };
 </script>
 
-<slot />
+{@render children?.()}
 <div class="creature-container">
     {#if creature.friendly}
-        <span class="has-icon" use:friendly />
+        <span class="has-icon" {@attach fromAction(friendly)}></span>
     {/if}
     {#if creature.hidden}
-        <span class="has-icon" use:hidden />
+        <span class="has-icon" {@attach fromAction(hidden)}></span>
     {/if}
-    <span class="creature-name" on:click={(evt) => plugin.openCombatant(creature, evt.ctrlKey || evt.metaKey)}>
+    <button type="button" data-tracker-text class="creature-name" onclick={(evt) => plugin.openCombatant(creature, evt.ctrlKey || evt.metaKey)}>
         {#if creature.display && creature.display != creature.name}
             {creature.display}{count == 1 ? "" : "s"} ({creature.name})
         {:else}
             {creature.name}{count == 1 ? "" : "s"}
         {/if}
         {#if shouldShowRoll && creature.hit_dice?.length}
-            <span class="has-icon" aria-label="Rolling for HP" use:rollEl />
+            <span class="has-icon" aria-label="Rolling for HP" {@attach fromAction(rollEl)}></span>
         {/if}
-    </span>
+    </button>
     {#if xp}
         <span class="xp-parent">
             <span class="paren left">&nbsp;(</span>

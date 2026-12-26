@@ -1,4 +1,9 @@
 <script lang="ts">
+    import { SvelteMap } from "svelte/reactivity";
+    import { untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
+    import { stopPropagation } from 'svelte/legacy';
+
     import { setIcon } from "obsidian";
 
     import type InitiativeTracker from "src/main";
@@ -9,32 +14,37 @@
     import type { DiceRollerStack } from "src/types/dice-roller";
     import { setContext } from "svelte";
 
-    export let creatures: Map<Creature, number | string>;
+    interface Props {
+        creatures: Map<Creature, number | string>;
+        plugin: InitiativeTracker;
+        rollHP?: boolean;
+    }
 
-    export let plugin: InitiativeTracker;
+    let { creatures, plugin, rollHP = plugin.data.rollHP }: Props = $props();
 
-    export let rollHP: boolean = plugin.data.rollHP;
-
-    const creatureMap: Map<Creature, number> = new Map();
+    const creatureMap = new SvelteMap<Creature, number>();
     const rollerMap: Map<Creature, DiceRollerStack> = new Map();
 
-    for (let [creature, count] of creatures) {
-        let number: number = Number(count);
-        if (plugin.canUseDiceRoller) {
-            let roller = plugin.getRoller(`${count}`);
-            if (!roller) {
-                creatureMap.set(creature, number);
+    // Roll quantities once per rendered block. Later die events update the map in place.
+    untrack(() => {
+        for (let [creature, count] of creatures) {
+            let number: number = Number(count);
+            if (plugin.canUseDiceRoller) {
+                let roller = plugin.getRoller(`${count}`);
+                if (!roller) {
+                    creatureMap.set(creature, number);
+                } else {
+                    roller.on("new-result", () => {
+                        creatureMap.set(creature, roller.result);
+                    });
+                    rollerMap.set(creature, roller);
+                    roller.rollSync();
+                }
             } else {
-                roller.on("new-result", () => {
-                    creatureMap.set(creature, roller.result);
-                });
-                rollerMap.set(creature, roller);
-                roller.rollSync();
+                creatureMap.set(creature, number);
             }
-        } else {
-            creatureMap.set(creature, number);
         }
-    }
+    });
 
     const openButton = (node: HTMLElement) => {
         setIcon(node, START_ENCOUNTER);
@@ -57,7 +67,7 @@
         setIcon(node, "plus-circle");
     };
 
-    const add = async (evt: MouseEvent) => {
+    const add = async () => {
         if (!plugin.view) {
             await plugin.addTrackerView();
         }
@@ -112,19 +122,17 @@
             {#each [...creatures] as [creature, count], index}
                 <span aria-label={label(creature)}
                     >{joiner(index, creatures.size)}<strong
-                        use:rollerEl={creature}
-                    />
-                    <span
+                        {@attach fromAction(rollerEl, () => (creature))}></strong>
+                    <button type="button" data-tracker-text
                         class="creature-name"
-                        on:click={(evt) => plugin.openCombatant(creature, evt.ctrlKey || evt.metaKey)}
+                        onclick={(evt) => plugin.openCombatant(creature, evt.ctrlKey || evt.metaKey)}
                         >{#if creature.display && creature.display != creature.name}{creature.display}{count ==
                             1
                                 ? ""
                                 : "s"} ({creature.name}){:else}{creature.name}{count ==
                             1
                                 ? ""
-                                : "s"}{/if}</span
-                    ></span
+                                : "s"}{/if}</button></span
                 >
             {/each}
         {:else}
@@ -133,13 +141,13 @@
     </span>
     <span class="icons">
         <button type="button" class="clickable-icon"
-            use:openButton
-            on:click|stopPropagation={open}
+            {@attach fromAction(openButton)}
+            onclick={stopPropagation(open)}
             aria-label="Begin Encounter"
         ></button>
         <button type="button" class="clickable-icon"
-            use:addButton
-            on:click|stopPropagation={add}
+            {@attach fromAction(addButton)}
+            onclick={stopPropagation(add)}
             aria-label="Add to Encounter"
         ></button>
     </span>

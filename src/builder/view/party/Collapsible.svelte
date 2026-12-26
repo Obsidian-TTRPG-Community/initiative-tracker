@@ -1,15 +1,22 @@
 <script lang="ts">
-    export let open: boolean;
+
+    interface Props {
+        open: boolean;
+        title?: import('svelte').Snippet;
+        content?: import('svelte').Snippet;
+    }
+
+    let { open, title, content }: Props = $props();
 </script>
 
-<details {open} on:toggle>
+<details {open}>
     <summary>
-        <slot name="title" />
+        {@render title?.()}
         <div class="collapser">
-            <div class="handle" />
+            <div class="handle"></div>
         </div>
     </summary>
-    <slot name="content" />
+    {@render content?.()}
 </details>
 
 <style scoped>

@@ -1,6 +1,7 @@
 <script lang="ts">
-    import { ExtraButtonComponent } from "obsidian";
-    import { createEventDispatcher, getContext } from "svelte";
+    import { fromAction } from "svelte/attachments";
+    import { setIcon } from "obsidian";
+    import { getContext } from "svelte";
     import { slide } from "svelte/transition";
     import { linear } from "svelte/easing";
 
@@ -8,37 +9,40 @@
     import FilterContainer from "./customs/FilterContainer.svelte";
     import String from "./customs/Search.svelte";
 
-    let open = false;
-    const dispatch = createEventDispatcher<{ settings: MouseEvent }>();
+    let open = $state(false);
 
     const filterStore = getContext<BuiltFilterStore>("filters");
     const { active, name, layout } = filterStore;
 
     const resetIcon = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("reset");
+        setIcon(node, "reset");
     };
     const filter = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("filter");
+        setIcon(node, "filter");
     };
     const settingsIcon = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("settings");
+        setIcon(node, "settings");
     };
+    interface Props {
+        onSettings?: (value: MouseEvent) => void;
+    }
+    let { onSettings }: Props = $props();
 </script>
 
 <div class="filters-container">
     <div class="controls">
         <String filter={name} />
-        <div class="filter-button" on:click={() => (open = !open)}>
-            <div use:filter />
-            <div class="filter-number">{$active}</div>
-        </div>
-        <div use:resetIcon on:click={() => filterStore.reset()} />
-        <div use:settingsIcon on:click={(evt) => dispatch("settings", evt)} />
+        <button type="button" aria-label="Show filters" aria-expanded={open} class="filter-button" onclick={() => (open = !open)}>
+            <span {@attach fromAction(filter)}></span>
+            <span class="filter-number">{$active}</span>
+        </button>
+        <button type="button" aria-label="Reset filters" class="clickable-icon" {@attach fromAction(resetIcon)} onclick={() => filterStore.reset()}></button>
+        <button type="button" aria-label="Bestiary settings" class="clickable-icon" {@attach fromAction(settingsIcon)} onclick={(evt) => onSettings?.(evt)}></button>
     </div>
     {#if open}
         <div class="filters" transition:slide={{ easing: linear }}>
-            {#each $layout as layout}
-                <FilterContainer {layout} />
+            {#each $layout as item}
+                <FilterContainer layout={item} />
             {/each}
         </div>
     {/if}

@@ -7,7 +7,7 @@ import { type SRDMonster } from "src/types/creatures";
 import { convertFraction, getRpgSystem } from "../../../utils";
 import { players } from "../players";
 import type InitiativeTracker from "../../../main";
-import copy from "fast-copy";
+import { copy } from "fast-copy";
 import { getId } from "../../../utils/creature";
 import { bestiaryValue } from "../bestiary-value";
 

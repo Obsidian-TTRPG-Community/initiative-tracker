@@ -1,26 +1,45 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+
+
     import { tooltip } from "src/ui/tooltip";
     import { tweened } from "svelte/motion";
     import { cubicOut } from "svelte/easing";
     import { ADD_PARTY_LEVELS, ADD_PARTY_LEVELS_HELP, dnd55DifficultyScale, systemDifficultyScale } from "src/utils/difficulty-scale";
     import type { DifficultyLevel, DifficultyThreshold } from "src/utils/rpg-system";
 
-    export let difficulty: DifficultyLevel;
-    export let thresholds: DifficultyThreshold[];
-    export let labels: string[] = [];
-    export let system: string;
-    export let formattedXp: string;
-    export let detailed = false;
-    export let unit = "XP";
-    let showDetails = false;
+    interface Props {
+        difficulty: DifficultyLevel;
+        thresholds: DifficultyThreshold[];
+        labels?: string[];
+        system: string;
+        formattedXp: string;
+        detailed?: boolean;
+        unit?: string;
+        details?: import('svelte').Snippet;
+    }
+
+    let {
+        difficulty,
+        thresholds,
+        labels = [],
+        system,
+        formattedXp,
+        detailed = false,
+        unit = "XP",
+        details
+    }: Props = $props();
+    let showDetails = $state(false);
     const difficultyBar = tweened(0, { duration: 400, easing: cubicOut });
-    $: scale = !Number.isFinite(difficulty.value) ? null : system === "dnd5e-55"
+    let scale = $derived(!Number.isFinite(difficulty.value) ? null : system === "dnd5e-55"
         ? dnd55DifficultyScale(difficulty.value, thresholds)
-        : systemDifficultyScale(difficulty.value, thresholds, system === 'dnd5e' ? 'Trivial' : labels[0]);
-    $: ready = scale !== null;
-    $: difficultyBar.set(ready ? scale.position / 100 : 0);
-    $: override = ready && difficulty.displayName !== scale.current.name;
-    $: summary = ready ? difficulty.summary : "Add enabled party members with levels to calculate difficulty.";
+        : systemDifficultyScale(difficulty.value, thresholds, system === 'dnd5e' ? 'Trivial' : labels[0]));
+    let ready = $derived(scale !== null);
+    $effect.pre(() => {
+        difficultyBar.set(ready ? scale.position / 100 : 0);
+    });
+    let override = $derived(ready && difficulty.displayName !== scale.current.name);
+    let summary = $derived(ready ? difficulty.summary : "Add enabled party members with levels to calculate difficulty.");
     function bandHelp(band: any) {
         return band.max === null ? `${band.name}: ${band.exclusive ? 'above' : 'at least'} ${band.min.toLocaleString()} ${unit}. No upper limit.`
             : `${band.name}: ${band.min.toLocaleString()} to ${band.maxExclusive === false ? 'at most' : 'below'} ${band.max.toLocaleString()} ${unit}.`;
@@ -30,29 +49,29 @@
         return band.max === null ? `${minimum}${band.exclusive ? '' : '+'} ${unit}`
             : `${minimum}–${band.maxExclusive === false ? '≤' : '<'}${band.max.toLocaleString()} ${unit}`;
     }
-    $: unavailable = Number.isFinite(difficulty.value) ? ADD_PARTY_LEVELS : 'Difficulty unavailable';
+    let unavailable = $derived(Number.isFinite(difficulty.value) ? ADD_PARTY_LEVELS : 'Difficulty unavailable');
 </script>
 
     <div class="difficulty-bands-container">
         <div class="difficulty-caption">
             <strong>{ready ? difficulty.displayName : unavailable}</strong>
             <span>{formattedXp}</span>
-            <button type="button" class="difficulty-details-toggle" aria-expanded={showDetails} on:click={() => showDetails = !showDetails} aria-label="Calculation details">Details</button>
+            <button type="button" class="difficulty-details-toggle" aria-expanded={showDetails} onclick={() => showDetails = !showDetails} aria-label="Calculation details">Details</button>
         </div>
         {#if ready}
             <div class="difficulty-bands" role="meter"
                 aria-valuemin="0" aria-valuemax="100" aria-valuenow={$difficultyBar * 100}
-                aria-valuetext={`${difficulty.displayName}, ${formattedXp}. ${summary}`} use:tooltip={{ text: summary, label: "Encounter difficulty" }}>
+                aria-valuetext={`${difficulty.displayName}, ${formattedXp}. ${summary}`} {@attach fromAction(tooltip, () => ({ text: summary, label: "Encounter difficulty" }))}>
                 {#each scale.bands as band}
                     <span class="difficulty-band" data-tier={band.name} style:width={`${band.width}%`}
-                        use:tooltip={bandHelp(band)} />
+                        {@attach fromAction(tooltip, () => (bandHelp(band)))}></span>
                 {/each}
-                <span class="difficulty-marker" style:left={`${$difficultyBar * 100}%`} aria-hidden="true" />
+                <span class="difficulty-marker" style:left={`${$difficultyBar * 100}%`} aria-hidden="true"></span>
             </div>
-            <div class="difficulty-legend" class:detailed style:grid-template-columns={`repeat(${scale?.bands.length ?? 4}, minmax(0, 1fr))`}>
+            <div class={["difficulty-legend", { "detailed": detailed }]}  style:grid-template-columns={`repeat(${scale?.bands.length ?? 4}, minmax(0, 1fr))`}>
                 {#each scale.bands as band}
-                    <span class="legend-item" class:current={detailed && (difficulty.displayName === band.name || difficulty.displayName.startsWith(band.name + " ("))} use:tooltip={bandHelp(band)}>
-                        <span class="legend-name"><i data-tier={band.name} aria-hidden="true" />{band.name}</span>
+                    <span class={["legend-item", { "current": detailed && (difficulty.displayName === band.name || difficulty.displayName.startsWith(band.name + " (")) }]}  {@attach fromAction(tooltip, () => (bandHelp(band)))}>
+                        <span class="legend-name"><i data-tier={band.name} aria-hidden="true"></i>{band.name}</span>
                         {#if detailed}<small>{bandRange(band)}</small>{/if}
                     </span>
                 {/each}
@@ -65,12 +84,12 @@
             </div>
             {/if}
         {:else}
-            <div class="difficulty-empty" /><small>{Number.isFinite(difficulty.value) ? ADD_PARTY_LEVELS_HELP : "Check creature and party levels: this calculator cannot evaluate one or more entries."}</small>
+            <div class="difficulty-empty"></div><small>{Number.isFinite(difficulty.value) ? ADD_PARTY_LEVELS_HELP : "Check creature and party levels: this calculator cannot evaluate one or more entries."}</small>
         {/if}
 
         {#if showDetails}
             <pre class="difficulty-calculation">{ready ? difficulty.summary : 'Check enabled party levels and supported creature data.'}</pre>
-            <slot name="details" />
+            {@render details?.()}
         {/if}
     </div>
 <style>
@@ -82,7 +101,7 @@
     .difficulty-band { display: block; border-right: 2px solid var(--background-primary); box-sizing: border-box; }
     .difficulty-band:first-child { border-radius: 4px 0 0 4px; }
     .difficulty-band:nth-last-child(2) { border-radius: 0 4px 4px 0; border-right: 0; }
-    .difficulty-band, :where(.difficulty-legend i) { background: var(--color-orange, #cf8c49); }
+    .difficulty-band, i { background: var(--color-orange, #cf8c49); }
     [data-tier="Easy"], [data-tier="Not Deadly"], [data-tier="Mild"] { background: var(--color-green, #60a96a); }
     [data-tier="Medium"], [data-tier="Standard"], [data-tier="Bruising"], [data-tier="Bloody"] { background: var(--color-yellow, #d5a33b); }
     [data-tier="Deadly"], [data-tier="Extreme"], [data-tier="Oppressive"] { background: var(--color-red, #d76868); }

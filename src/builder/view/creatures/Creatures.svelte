@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+
+
     import { tooltip } from "src/ui/tooltip";
     import Creature from "./Creature.svelte";
     import { getContext } from "svelte";
@@ -21,7 +24,7 @@
     const { filtered, layout } = filterStore;
     const plugin = getContext<InitiativeTracker>("plugin");
 
-    let slice = 50;
+    let slice = $state(50);
 
     const sortUp = (node: HTMLElement) => {
         setIcon(node, "chevron-up");
@@ -50,7 +53,7 @@
         if (additions.length) filterStore.appendGroup(additions);
     }
 
-    const settingsMenu = (evt: CustomEvent<MouseEvent>) => {
+    const settingsMenu = (evt: MouseEvent) => {
         const menu = new Menu();
         if (plugin.data.rpgSystem === "pathfinder2e") {
             menu.addItem(item => item.setTitle("Add PF2e columns and filters").onClick(addPathfinderFields));
@@ -84,11 +87,11 @@
             .addItem((item) => {
                 item.setTitle("Import").onClick(chooseImport);
             });
-        menu.showAtMouseEvent(evt.detail);
+        menu.showAtMouseEvent(evt);
     };
     let importing = false;
-    let importFeedback = "";
-    let importFailed = false;
+    let importFeedback = $state("");
+    let importFailed = $state(false);
 
     function showImportFeedback(message: string, failed = true) {
         importFailed = failed;
@@ -170,44 +173,50 @@
         new HeadersModal(plugin.app, $table.map(t => t.toState()), table.setHeadersFromState).open();
     };
 
-    let page = 1;
-    $: pages = Math.ceil($filtered.length / slice);
-    $: page = Math.max(1, Math.min(page, pages));
+    // Sort toggles mutate the original TableHeader, including when the direction stays ascending.
+    let headerRows = $derived($allHeaders.map(header => ({ header, active: header.active })));
+    let page = $state(1);
+    let pages = $derived(Math.ceil($filtered.length / slice));
+    $effect.pre(() => {
+        page = Math.max(1, Math.min(page, pages));
+    });
 </script>
 
 <h3 class="builder-section-heading">Bestiary</h3>
 <div class="filters">
-    <Filters on:settings={(evt) => settingsMenu(evt)} />
+    <Filters onSettings={(evt) => settingsMenu(evt)} />
 </div>
 {#if importFeedback}
     <div class="import-feedback">
         <span role={importFailed ? "alert" : "status"}>{importFeedback}</span>
-        <button type="button" aria-label="Dismiss import message" on:click={() => importFeedback = ""}>×</button>
+        <button type="button" aria-label="Dismiss import message" onclick={() => importFeedback = ""}>×</button>
     </div>
 {/if}
 
 {#if !$filtered.length}
     <p class="no-creatures">{$creatures.length ? 'No creatures match your filters.' : 'No bestiary creatures available.'}</p>
 {:else if $allHeaders.length}
-    <div class="bestiary-scroll" role="region" aria-label="Bestiary results" tabindex="0">
+    <div class="bestiary-scroll" role="region" aria-label="Bestiary results">
     <table>
         <thead>
-            {#each $allHeaders as header (header.id)}
-                <th aria-sort={header.active ? ($sortDir ? 'ascending' : 'descending') : 'none'}>
-                    <button type="button" class="table-header"
-                        use:tooltip={header.field === "xp" ? "XP per creature. Click to sort by XP." : `Sort by ${header.text}`}
-                        on:click={() => table.sort(header)}>
-                        <span class="table-header-content">{header.text}</span>
-                        {#if header.active}
-                            {#if $sortDir}
-                                <div class="has-icon" use:sortUp />
-                            {:else}
-                                <div class="has-icon" use:sortDown />
+            <tr>
+                {#each headerRows as { header, active } (header.id)}
+                    <th aria-sort={active ? ($sortDir ? 'ascending' : 'descending') : 'none'}>
+                        <button type="button" class="table-header"
+                            {@attach fromAction(tooltip, () => (header.field === "xp" ? "XP per creature. Click to sort by XP." : `Sort by ${header.text}`))}
+                            onclick={() => table.sort(header)}>
+                            <span class="table-header-content">{header.text}</span>
+                            {#if active}
+                                {#if $sortDir}
+                                    <div class="has-icon" {@attach fromAction(sortUp)}></div>
+                                {:else}
+                                    <div class="has-icon" {@attach fromAction(sortDown)}></div>
+                                {/if}
                             {/if}
-                        {/if}
-                    </button>
-                </th>
-            {/each}
+                        </button>
+                    </th>
+                {/each}
+            </tr>
         </thead>
         <tbody>
             {#each $filtered.slice((page - 1) * slice, page * slice) as creature}
@@ -223,10 +232,10 @@
     {slice}
     {page}
     {pages}
-    on:slice={(evt) => { slice = evt.detail; page = 1; }}
-    on:previous={() => (page = page - 1)}
-    on:next={() => (page = Math.min(page + 1, pages))}
-    on:page={(evt) => (page = evt.detail)}
+    onSlice={(evt) => { slice = evt; page = 1; }}
+    onPrevious={() => (page = page - 1)}
+    onNext={() => (page = Math.min(page + 1, pages))}
+    onPage={(evt) => (page = evt)}
 />
 {/if}
 

@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+    import { preventDefault } from 'svelte/legacy';
+
     import { tooltip, accessibleName } from "src/ui/tooltip";
     import { onMount } from "svelte";
     import NumberPad from "src/ui/NumberPad.svelte";
@@ -7,14 +10,18 @@
     import { tracker } from "../stores/tracker";
     import { popover } from "./popover";
 
-    export let session: { creature: Creature; anchor: HTMLElement };
-    let amount = "";
-    let heal = false;
-    let input: HTMLInputElement;
-    let panel: HTMLElement;
-    let keypad: NumberPad;
-    const touch = prefersTouchInput(session.anchor.ownerDocument.defaultView);
-    $: valid = /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) && Number(amount) > 0;
+    interface Props {
+        session: { creature: Creature; anchor: HTMLElement };
+    }
+
+    let { session }: Props = $props();
+    let amount = $state("");
+    let heal = $state(false);
+    let input: HTMLInputElement = $state();
+    let panel: HTMLElement = $state();
+    let keypad: NumberPad = $state();
+    let touch = $derived(prefersTouchInput(session.anchor.ownerDocument.defaultView));
+    let valid = $derived(/^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) && Number(amount) > 0);
     const close = () => tracker.quickHealth.set(null);
     const apply = () => {
         if (valid) tracker.applyQuickHealth(Number(amount), heal);
@@ -33,24 +40,24 @@
     });
 </script>
 
-<section bind:this={panel} class="quick-health" class:touch role="dialog" tabindex="-1" use:accessibleName={`Health: ${session.creature.getName()}`}
-    use:popover={{ anchor: session.anchor, close, placement: "side" }}
-    on:click|stopPropagation on:pointerdown|stopPropagation on:keydown={keypadKeys}>
+<section bind:this={panel} class={["quick-health", { "touch": touch }]}  role="dialog" tabindex="-1" {@attach fromAction(accessibleName, () => (`Health: ${session.creature.getName()}`))}
+    {@attach fromAction(popover, () => ({ anchor: session.anchor, close, placement: "side" as const }))}
+    onclick={(event) => event.stopPropagation()} onpointerdown={(event) => event.stopPropagation()} onkeydown={keypadKeys}>
     <div class="heading">
         {#if session.creature.baseColor}
             <span class="mini-colour" style:background-color={session.creature.baseColor}
-                use:tooltip={`Mini Colour Indicator: ${session.creature.baseColor}`} />
+                {@attach fromAction(tooltip, () => (`Mini Colour Indicator: ${session.creature.baseColor}`))}></span>
         {/if}
         <strong>{session.creature.getName()}</strong>
-        <button class="close" type="button" aria-label="Cancel health adjustment" data-tooltip-classes="coz-initiative-tooltip" on:click={close}>×</button>
+        <button class="close" type="button" aria-label="Cancel health adjustment" data-tooltip-classes="coz-initiative-tooltip" onclick={close}>×</button>
     </div>
     <div class="health-modes">
-        <button type="button" class:selected={!heal} aria-pressed={!heal}
-            on:click={() => { heal = false; input?.focus(); }}>Damage</button>
-        <button type="button" class:selected={heal} aria-pressed={heal}
-            on:click={() => { heal = true; input?.focus(); }}>Heal</button>
+        <button type="button" class={{ "selected": !heal }} aria-pressed={!heal}
+            onclick={() => { heal = false; input?.focus(); }}>Damage</button>
+        <button type="button" class={{ "selected": heal }} aria-pressed={heal}
+            onclick={() => { heal = true; input?.focus(); }}>Heal</button>
     </div>
-    <form on:submit|preventDefault={apply}>
+    <form onsubmit={preventDefault(apply)}>
         {#if touch}
             <output aria-label={heal ? "Healing amount" : "Damage amount"}>{amount || "0"}</output>
         {:else}
@@ -62,7 +69,7 @@
     {#if touch}
         <div class="keypad"><NumberPad bind:this={keypad} bind:value={amount} label="Health keypad" /></div>
     {/if}
-    <button type="button" class="effect-link" on:click={() => tracker.openEffect(session.creature)}>Apply effect…</button>
+    <button type="button" class="effect-link" onclick={() => tracker.openEffect(session.creature)}>Apply effect…</button>
 </section>
 
 <style>

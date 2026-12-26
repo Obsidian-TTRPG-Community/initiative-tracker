@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { tracker } from "src/tracker/stores/tracker";
     import { bestiaryValue } from "../../stores/bestiary-value";
     import { tooltip } from "src/ui/tooltip";
@@ -18,9 +19,13 @@
     const plugin = getContext<InitiativeTracker>("plugin");
     const table = getContext<ReturnType<typeof createTable>>("table");
 
-    export let creature: SRDMonster;
+    interface Props {
+        creature: SRDMonster;
+    }
+
+    let { creature }: Props = $props();
     const { data } = tracker;
-    $: xp = ($data.rpgSystem, table.xpFor(creature, $levels));
+    let xp = $derived(($data.rpgSystem, table.xpFor(creature, $levels)));
     const add = (node: HTMLElement) => setIcon(node, "plus-circle");
     function stringify(
         property: Record<string, any> | string | any[] | number | boolean,
@@ -63,14 +68,14 @@
         return stringify(source, 0, ", ", false);
     }
 
-    $: insignificant = $data.rpgSystem.startsWith("dnd5e") && $levels.length > 0 &&
+    let insignificant = $derived($data.rpgSystem.startsWith("dnd5e") && $levels.length > 0 &&
         "cr" in creature &&
         creature.cr &&
-        convertFraction(creature.cr) < $average - 3;
-    $: challenge = $data.rpgSystem.startsWith("dnd5e") && $levels.length > 0 &&
+        convertFraction(creature.cr) < $average - 3);
+    let challenge = $derived($data.rpgSystem.startsWith("dnd5e") && $levels.length > 0 &&
         "cr" in creature &&
         creature.cr &&
-        convertFraction(creature.cr) > $average + 3;
+        convertFraction(creature.cr) > $average + 3);
 
     const baby = (node: HTMLElement) => setIcon(node, "baby");
     const skull = (node: HTMLElement) => setIcon(node, "skull");
@@ -79,51 +84,49 @@
 <tr class="creature">
     <td>
         <div class="creature-name-container">
-            <button type="button" class="clickable-icon" use:add
-                use:tooltip={{text:`Add ${creature.name} to the encounter`,label:`Add ${creature.name} to the encounter`}}
-                on:click={() => encounter.add(creature)} />
-            <!-- svelte-ignore a11y-mouse-events-have-key-events -->
-            <div
-                use:tooltip={"Open creature details. Ctrl/Cmd-click opens a new pane."}
+            <button aria-label={`Add ${creature.name} to the encounter`} type="button" class="clickable-icon" {@attach fromAction(add)}
+                {@attach fromAction(tooltip, () => ({text:`Add ${creature.name} to the encounter`,label:`Add ${creature.name} to the encounter`}))}
+                onclick={() => encounter.add(creature)}></button>
+
+            <button type="button" data-tracker-text
+                {@attach fromAction(tooltip, () => ("Open creature details. Ctrl/Cmd-click opens a new pane."))}
                 class="setting-item-name creature-name"
-                on:click={(evt) =>
+                onclick={(evt) =>
                     plugin.openCombatant(CreatureCreator.from(creature), evt.ctrlKey || evt.metaKey)}
             >
                 {creature.name}
                 {#if insignificant}
                     <div
                         class="contains-icon"
-                        use:baby
-                        use:tooltip={"This creature is significantly under the average party level and might not contribute much to the fight."}
-                    />
+                        {@attach fromAction(baby)}
+                        {@attach fromAction(tooltip, () => ("This creature is significantly under the average party level and might not contribute much to the fight."))}></div>
                 {/if}
                 {#if challenge}
                     <div
                         class="contains-icon"
-                        use:skull
-                        use:tooltip={"This creature is significantly over the average party level and might prove a challenge."}
-                    />
+                        {@attach fromAction(skull)}
+                        {@attach fromAction(tooltip, () => ("This creature is significantly over the average party level and might prove a challenge."))}></div>
                 {/if}
-            </div>
+            </button>
             <div class="setting-item-description">
                 {#if creature.source?.length}
-                    <span use:tooltip={getTooltip(creature.source)}>
+                    <span {@attach fromAction(tooltip, () => (getTooltip(creature.source)))}>
                         {getSource(creature.source)}
                     </span>
                 {/if}
             </div>
             <!-- <div class="creature-name">
             </div> -->
-            <!-- svelte-ignore a11y-mouse-events-have-key-events -->
+
         </div>
     </td>
     {#each $table as header}
         {#if header.field === "xp"}
-            <td class="creature-xp" use:tooltip={"XP per creature. Uses the selected RPG system's XP calculation; a dash means no XP value is available."}>
+            <td class="creature-xp" {@attach fromAction(tooltip, () => ("XP per creature. Uses the selected RPG system's XP calculation; a dash means no XP value is available."))}>
                 <Nullable str={xp === null ? DEFAULT_UNDEFINED : xp.toLocaleString()} />
             </td>
         {:else}
-            {@const value = bestiaryValue(creature, header.field)}
+            {const value = $derived(bestiaryValue(creature, header.field))}
             <td>{Array.isArray(value) ? value.join(", ") || DEFAULT_UNDEFINED : value ?? DEFAULT_UNDEFINED}</td>
         {/if}
     {/each}

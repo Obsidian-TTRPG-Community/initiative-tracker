@@ -1,5 +1,7 @@
 <script lang="ts">
-    import { createEventDispatcher, onDestroy, setContext } from "svelte";
+    import { untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
+    import { onDestroy, setContext } from "svelte";
     import {
         type BuiltFilterStore,
         DEFAULT_NEW_FILTER,
@@ -7,25 +9,24 @@
     } from "./filter";
     import Filters from "./Filters.svelte";
     import { Setting, type App } from "obsidian";
-    import copy from "fast-copy";
+    import { copy } from "fast-copy";
     import { getId } from "src/utils/creature";
 
-    export let filterStore: BuiltFilterStore;
-    export let ownerApp: App;
-    const { layout, filters } = filterStore;
-    const dispatch = createEventDispatcher<{
-        cancel: null;
-        save: FilterLayout;
-    }>();
+    interface Props {
+        onCancel?: () => void;
+        onSave?: (value: FilterLayout) => void;
+        filterStore: BuiltFilterStore;
+        ownerApp: App;
+    }
 
-    setContext<BuiltFilterStore>("filterStore", filterStore);
-    setContext<App>("initiative-tracker-modal-app", ownerApp);
+    let { onCancel, onSave, filterStore, ownerApp }: Props = $props();
+    const { layout } = untrack(() => filterStore);
 
-    $: copied = copy($layout);
+    setContext<BuiltFilterStore>("filterStore", untrack(() => filterStore));
+    setContext<App>("initiative-tracker-modal-app", untrack(() => ownerApp));
 
-    onDestroy(filters.subscribe(() => {
-        if (copied) copied = [...copied];
-    }));
+    let copied = $state<FilterLayout>([]);
+    onDestroy(layout.subscribe(next => { copied = copy(next); }));
 
     const reset = (node: HTMLElement) => {
         new Setting(node)
@@ -60,20 +61,17 @@
     };
 </script>
 
-<div use:reset />
-<div use:add />
+<div {@attach fromAction(reset)}></div>
+<div {@attach fromAction(add)}></div>
 
-{#key copied}
-    {#each copied as block}
-        <Filters
-            layout={copied}
-            {block}
-            inline={true}
-            on:update={() => copied = [...copied]}
-        />
-    {/each}
-{/key}
+{#each copied as block (block.id)}
+    <Filters
+        {block}
+        inline={true}
+        onUpdate={items => block.nested = items}
+    />
+{/each}
 <div class="cancel-button">
-    <button type="button" on:click={() => dispatch("cancel")}>Cancel</button>
-    <button type="button" class="mod-cta" on:click={() => dispatch("save", copied)}>Save filters</button>
+    <button type="button" onclick={() => onCancel?.()}>Cancel</button>
+    <button type="button" class="mod-cta" onclick={() => onSave?.($state.snapshot(copied))}>Save filters</button>
 </div>

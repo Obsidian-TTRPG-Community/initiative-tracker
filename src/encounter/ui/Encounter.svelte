@@ -1,5 +1,8 @@
 <script lang="ts">
-    import { ExtraButtonComponent, setIcon } from "obsidian";
+    import { SvelteMap } from "svelte/reactivity";
+    import { untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
+    import { setIcon } from "obsidian";
     import { getRpgSystem, DICE, RANDOM_HP, START_ENCOUNTER } from "src/utils";
 
     import type { Creature } from "src/utils/creature";
@@ -12,53 +15,66 @@
     import { setContext } from "svelte";
     import type { DiceRollerStack } from "src/types/dice-roller";
 
-    export let plugin: InitiativeTracker;
 
-    setContext("plugin", plugin);
-
-    export let name: string = "Encounter";
-    export let creatures: Map<Creature, number | string> = new Map();
-    export let players: string[];
-    export let resolvePlayers: () => string[] = () => players;
-    export let party: string = null;
-    export let useSavedRoster = false;
-
-    export let hide: string[] = [];
-
-    export let rollHP: boolean = plugin.data.rollHP;
-
-    export let playerLevels: number[];
-
-    let creatureMap: Map<Creature, number> = new Map();
-    const rollerMap: Map<Creature, DiceRollerStack> = new Map();
-    const rpgSystem = getRpgSystem(plugin);
-
-    for (let [creature, count] of creatures) {
-        let number: number = Number(count);
-
-        if (plugin.canUseDiceRoller) {
-            let roller = plugin.getRoller(`${count}`);
-            if (!roller) {
-                creatureMap.set(creature, number);
-            } else {
-                roller.on("new-result", () => {
-                    creatureMap.set(creature, roller.result);
-                    creatureMap = creatureMap;
-                });
-                rollerMap.set(creature, roller);
-                roller.rollSync();
-            }
-        } else {
-            creatureMap.set(creature, number);
-        }
+    interface Props {
+        plugin: InitiativeTracker;
+        name?: string;
+        creatures?: Map<Creature, number | string>;
+        players: string[];
+        resolvePlayers?: () => string[];
+        party?: string;
+        useSavedRoster?: boolean;
+        hide?: string[];
+        rollHP?: boolean;
+        playerLevels: number[];
     }
 
-    $: missingPartyLevels = needsPartyLevels(rpgSystem.getDifficultyThresholds(playerLevels));
-    $: difficulty = missingPartyLevels ? null
-        : rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels);
+    let {
+        plugin,
+        name = "Encounter",
+        creatures = new Map(),
+        players,
+        resolvePlayers = () => players,
+        party = null,
+        useSavedRoster = false,
+        hide = [],
+        rollHP = plugin.data.rollHP,
+        playerLevels
+    }: Props = $props();
+    setContext("plugin", untrack(() => plugin));
+
+    const creatureMap = new SvelteMap<Creature, number>();
+    const rollerMap: Map<Creature, DiceRollerStack> = new Map();
+    let rpgSystem = $derived(getRpgSystem(plugin));
+
+    // Roll quantities once per rendered block. Later die events update the map in place.
+    untrack(() => {
+        for (let [creature, count] of creatures) {
+            let number: number = Number(count);
+
+            if (plugin.canUseDiceRoller) {
+                let roller = plugin.getRoller(`${count}`);
+                if (!roller) {
+                    creatureMap.set(creature, number);
+                } else {
+                    roller.on("new-result", () => {
+                        creatureMap.set(creature, roller.result);
+                    });
+                    rollerMap.set(creature, roller);
+                    roller.rollSync();
+                }
+            } else {
+                creatureMap.set(creature, number);
+            }
+        }
+    });
+
+    let missingPartyLevels = $derived(needsPartyLevels(rpgSystem.getDifficultyThresholds(playerLevels)));
+    let difficulty = $derived(missingPartyLevels ? null
+        : rpgSystem.getEncounterDifficulty(getEncounterEnemies(creatureMap), playerLevels));
 
     const openButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon(START_ENCOUNTER);
+        setIcon(node, START_ENCOUNTER);
     };
 
     const open = () => {
@@ -82,7 +98,7 @@
     };
 
     const addButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setIcon("plus-with-circle");
+        setIcon(node, "plus-with-circle");
     };
 
     const add = async (evt: MouseEvent) => {
@@ -124,10 +140,10 @@
         return `${label.join(", ")}`;
     };
 
-    $: allRolling =
-        rollHP &&
+    let allRolling =
+        $derived(rollHP &&
         [...creatures.keys()].filter((c) => c.hit_dice?.length).length ==
-            creatures.size;
+            creatures.size);
 
     const rollEl = (node: HTMLElement) => {
         setIcon(node, RANDOM_HP);
@@ -138,8 +154,8 @@
     <div class="encounter-name">
         <h3 data-heading={name} class="initiative-tracker-name">{name}</h3>
         <div class="icons">
-            <div use:openButton on:click={open} aria-label="Start Encounter" />
-            <div use:addButton on:click={add} aria-label="Add to Encounter" />
+            <button type="button" class="clickable-icon" {@attach fromAction(openButton)} onclick={open} aria-label="Start Encounter"></button>
+            <button type="button" class="clickable-icon" {@attach fromAction(addButton)} onclick={add} aria-label="Add to Encounter"></button>
         </div>
     </div>
     <div class="creatures-container">
@@ -169,8 +185,7 @@
                         <span
                             class="has-icon"
                             aria-label="Rolling for HP"
-                            use:rollEl
-                        />
+                            {@attach fromAction(rollEl)}></span>
                     {/if}
                 </h4>
                 {#if creatures.size}
@@ -191,8 +206,7 @@
                                 >
                                     <strong
                                         class="creature-amount"
-                                        use:rollerEl={creature}
-                                    />
+                                        {@attach fromAction(rollerEl, () => (creature))}></strong>
                                 </CreatureComponent>
                             </li>
                         {/each}
@@ -274,7 +288,7 @@
     .icons {
         display: flex;
     }
-    .icons > div:first-child :global(.clickable-icon) {
+    .icons > button:first-child {
         margin-right: 0;
     }
     .creature-name {

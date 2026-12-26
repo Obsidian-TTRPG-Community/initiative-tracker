@@ -1,12 +1,14 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import {
         ExtraButtonComponent,
         ButtonComponent,
         Notice,
+        setIcon,
+        TextComponent,
         ToggleComponent
     } from "obsidian";
 
-    import { createEventDispatcher, onDestroy, onMount } from "svelte";
 
     import { DICE } from "src/utils";
     import { SRDMonsterSuggestionModal } from "src/utils/suggester";
@@ -15,11 +17,14 @@
 
     import { tracker } from "src/tracker/stores/tracker";
 
-    const dispatch = createEventDispatcher();
+    interface Props {
+        onClose?: () => void;
+        creature?: Creature;
+        amount?: number;
+        plugin: InitiativeTracker;
+    }
 
-    export let creature: Creature = new Creature({});
-    export let amount = 1;
-    export let plugin: InitiativeTracker;
+    let { onClose, creature = $bindable(new Creature({})), amount = $bindable(1), plugin }: Props = $props();
 
     const add = async (close = true) => {
         if (!creature || !creature.name || !creature.name?.length) {
@@ -44,69 +49,46 @@
             ...[...Array(amount).keys()].map((k) => Creature.new(creature))
         );
         creature = new Creature({});
-        if (close) dispatch("close");
+        if (close) onClose?.();
     };
 
-    const addButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node)
-            .setTooltip("Add Creature")
-            .setIcon("check");
-    };
-    const editButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node)
-            .setTooltip("Add and Close")
-            .setIcon("check-circle");
-    };
-    const cancelButton = (node: HTMLElement) => {
-        new ExtraButtonComponent(node).setTooltip("Cancel").setIcon("cross");
-    };
+    let initiative = $derived(creature.initiative);
     const diceButton = (node: HTMLElement) => {
         new ExtraButtonComponent(node)
             .setIcon(DICE)
             .setTooltip("Roll Initiative")
             .onClick(async () => {
-                creature.initiative = await plugin.getInitiativeValue(
+                initiative = creature.initiative = await plugin.getInitiativeValue(
                     creature.modifier
                 );
             });
     };
-    let nameInput: HTMLInputElement;
-    let modal: SRDMonsterSuggestionModal;
-    onMount(() => {
-        modal = new SRDMonsterSuggestionModal(plugin, nameInput);
-        modal.onClose = async () => {
-            if (modal.creature) {
-                creature = Creature.from(modal.creature);
-
-                creature.initiative = await plugin.getInitiativeValue(
-                    creature.modifier
-                );
-            }
-        };
-    });
+    const nameField = (node: HTMLElement) => {
+        const input = new TextComponent(node).setValue(creature.name ?? "").onChange(value => creature.name = value);
+        input.inputEl.id = "add-name";
+        input.inputEl.name = "name";
+        const modal = new SRDMonsterSuggestionModal(plugin.app, input, plugin.bestiary);
+        modal.onSelect(({ item }) => {
+            if (!item) return;
+            creature = Creature.from(item);
+            creature.initiative = plugin.getInitiativeValue(creature.modifier);
+            input.setValue(creature.name);
+            modal.close();
+        });
+        return { destroy: () => modal.close() };
+    };
     const hideToggle = (div: HTMLDivElement) => {
         new ToggleComponent(div)
             .setValue(creature.hidden)
             .onChange((v) => (creature.hidden = v));
     };
-    onDestroy(() => modal.close());
 </script>
 
 <div class="initiative-tracker-editor">
     <div class="create-new">
         <div>
             <label for="add-name">Creature</label>
-            <input
-                bind:this={nameInput}
-                bind:value={creature.name}
-                on:focus={function () {
-                    modal.open();
-                }}
-                id="add-name"
-                type="text"
-                name="name"
-                tabindex="0"
-            />
+            <div {@attach fromAction(nameField)}></div>
         </div>
         <div>
             <label for="add-display">Display Name</label>
@@ -151,18 +133,18 @@
         <div class="initiative">
             <label for="add-init">Initiative</label>
             <input
-                bind:value={creature.initiative}
+                bind:value={() => initiative, value => initiative = creature.initiative = value}
                 id="add-init"
                 type="number"
                 name="initiative"
                 tabindex="0"
             />
-            <div class="dice" use:diceButton />
+            <div class="dice" {@attach fromAction(diceButton)}></div>
         </div>
 
         <div>
             <label for="add-mod">Hidden</label>
-            <div use:hideToggle />
+            <div {@attach fromAction(hideToggle)}></div>
         </div>
 
         <div class="amount">
@@ -177,13 +159,11 @@
         </div>
     </div>
     <div class="context-buttons">
-        <div
-            use:cancelButton
+        <button type="button" aria-label="Cancel" {@attach node => { setIcon(node, "cross"); }}
             class="add-button cancel-button"
-            on:click={() => dispatch("close")}
-        />
-        <div class="add-button" use:editButton on:click={() => add()} />
-        <div class="add-button" use:addButton on:click={() => add(false)} />
+            onclick={() => onClose?.()}></button>
+        <button type="button" aria-label="Add and close" class="add-button" {@attach node => { setIcon(node, "check-circle"); }} onclick={() => add()}></button>
+        <button type="button" aria-label="Add creature" class="add-button" {@attach node => { setIcon(node, "check"); }} onclick={() => add(false)}></button>
     </div>
 </div>
 

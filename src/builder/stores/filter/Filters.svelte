@@ -1,69 +1,49 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
+    import Filters from './Filters.svelte';
     import { flip } from "svelte/animate";
-    import { dndzone, SHADOW_PLACEHOLDER_ITEM_ID } from "svelte-dnd-action";
+    import { dndzone } from "svelte-dnd-action";
     import type {
-        Filter,
-        FilterLayout,
         FilterLayoutItem,
         LayoutItem
     } from "./filter";
     import LayoutItemContainer from "./LayoutItemContainer.svelte";
-    import { createEventDispatcher } from "svelte";
 
-    export let layout: FilterLayout;
-    export let block: LayoutItem;
+    interface Props {
+        onUpdate?: (items: FilterLayoutItem[]) => void;
+        onDeleted?: (value: string) => void;
+        block: LayoutItem;
+        inline?: boolean;
+    }
 
-    export let inline = false;
-    const dispatch = createEventDispatcher<{
-        edit: string;
-        deleted: string;
-        update: null;
-    }>();
+    let { onUpdate, onDeleted, block, inline = false }: Props = $props();
 
     const flipDurationMs = 300;
-    function handleDndConsider(
-        e: CustomEvent<GenericDndEvent<FilterLayoutItem[]>>
-    ) {
-        if (block.type == "nested") {
-            block.nested = e.detail.items;
-        }
+    function reorder(e: CustomEvent<GenericDndEvent<FilterLayoutItem[]>>) {
+        onUpdate?.(e.detail.items);
     }
-    function handleDndFinalize(
-        e: CustomEvent<GenericDndEvent<FilterLayoutItem[]>>
-    ) {
-        if (block.type == "nested") {
-            block.nested = e.detail.items;
-        }
-        layout = [...layout];
-        dispatch("update");
-    }
-
     const handleDeleted = (id: string) => {
-        if (block.type == "filter") return;
-        block.nested = block.nested.filter((f) => f.id != id);
-        layout = [...layout];
-        dispatch("update");
+        if (block.type === "nested") onUpdate?.(block.nested.filter(f => f.id !== id));
     };
 </script>
 
 {#if block.type == "nested"}
     <section
-        use:dndzone={{
+        {@attach fromAction(dndzone, () => ({
             items: block.nested,
             flipDurationMs,
             centreDraggedOnCursor: true
-        }}
-        on:consider={handleDndConsider}
-        on:finalize={handleDndFinalize}
-        class:inline
+        }))}
+        onconsider={reorder}
+        onfinalize={reorder}
+        class={{ "inline": inline }}
     >
-        {#each block.nested.filter((item) => item.id !== SHADOW_PLACEHOLDER_ITEM_ID) as item (item.id)}
+        {#each block.nested as item (item.id)}
             <div animate:flip={{ duration: flipDurationMs }} class="item">
-                <svelte:self
-                    {layout}
+                <Filters
                     block={item}
                     inline={true}
-                    on:deleted={(e) => handleDeleted(e.detail)}
+                    onDeleted={(e) => handleDeleted(e)}
                 />
             </div>
         {/each}
@@ -71,7 +51,7 @@
 {:else}
     <LayoutItemContainer
         id={block.id}
-        on:deleted={(e) => dispatch("deleted", e.detail)}
+        onDeleted={(e) => onDeleted?.(e)}
     />
 {/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { setIcon } from "obsidian";
     import { fade } from "svelte/transition";
 
@@ -8,7 +9,7 @@
 
     import { tracker } from "../stores/tracker";
     import { formatCondition } from "src/utils/conditions";
-    const { state, ordered, data } = tracker;
+    const { state: inCombat, ordered, data } = tracker;
 
     const hpIcon = (node: HTMLElement) => {
         setIcon(node, HP);
@@ -50,9 +51,13 @@
         return false;
     };
 
-    $: activeAndVisible = $ordered.filter((c) => c.enabled && !c.hidden);
-    $: showAC = ($data.playerViewAC === "individual" || $data.playerViewAC === "sameName")
-        && activeAndVisible.some(c => !c.player && !c.friendly && c.revealedAC && c.current_ac != null);
+    // Tracker updates can mutate a Creature in place. Give keyed rows a fresh
+    // render input on each notification while keeping the combatant identity.
+    let activeAndVisible = $derived($ordered
+        .filter(c => c.enabled && !c.hidden)
+        .map(creature => ({ creature, id: creature.id })));
+    let showAC = $derived(($data.playerViewAC === "individual" || $data.playerViewAC === "sameName")
+        && activeAndVisible.some(({ creature: c }) => !c.player && !c.friendly && c.revealedAC && c.current_ac != null));
 
     const name = (creature: Creature) => creature.getName();
     const friendIcon = (node: HTMLElement) => {
@@ -62,34 +67,35 @@
 
 <table class="initiative-tracker-table" transition:fade>
     <thead class="tracker-table-header">
-        <th style="width:5%"><strong use:iniIcon /></th>
-        <th class="left" style="width:30%"><strong>Name</strong></th>
-        <th style="width:15%" class="center"><strong use:hpIcon /></th>
-        {#if showAC}<th class="center" style="width:12%"><strong aria-label="AC" use:acIcon /></th>{/if}
-        <th><strong> Statuses </strong></th>
+        <tr>
+            <th style="width:5%"><strong {@attach fromAction(iniIcon)}></strong></th>
+            <th class="left" style="width:30%"><strong>Name</strong></th>
+            <th style="width:15%" class="center"><strong {@attach fromAction(hpIcon)}></strong></th>
+            {#if showAC}<th class="center" style="width:12%"><strong aria-label="AC" {@attach fromAction(acIcon)}></strong></th>{/if}
+            <th><strong> Statuses </strong></th>
+        </tr>
     </thead>
     <tbody>
-        {#each activeAndVisible as creature (creature.id)}
-            <tr class:active={amIActive(creature) && $state}>
+        {#each activeAndVisible as { creature, id } (id)}
+            <tr class={{ "active": amIActive(creature) && $inCombat }}>
                 <td class="center">{creature.initiative}</td>
-                <td class='name' class:ally={creature.friendly}>
+                <td class={["name", { "ally": creature.friendly }]} >
                     {#if ($data.showPlayerViewColours ?? true) && creature.baseColor}
-                        <span class="mini-colour" style:background-color={creature.baseColor} title={`Mini Colour Indicator: ${creature.baseColor}`} />
+                        <span class="mini-colour" style:background-color={creature.baseColor} title={`Mini Colour Indicator: ${creature.baseColor}`}></span>
                     {/if}
                     {#if creature.friendly}
                         <div
                             class="contains-icon"
-                            use:friendIcon
-                            aria-label={`This creature is an ally.`}
-                        />
+                            {@attach fromAction(friendIcon)}
+                            aria-label={`This creature is an ally.`}></div>
                     {/if}
                     {name(creature)}
                 </td>
                 <td
-                    class:center={true}
-                    class={getHpStatus(creature.hp, creature.current_max).toLowerCase()}
+
+                    class={[getHpStatus(creature.hp, creature.current_max).toLowerCase(), { "center": true }]}
                 >
-                    {#if showHP(creature, $data, $state)}
+                    {#if showHP(creature, $data, $inCombat)}
                         <div class="center">{@html creature.hpDisplay}</div>
                     {:else}
                         <span>{getHpStatus(creature.hp, creature.current_max)}</span>

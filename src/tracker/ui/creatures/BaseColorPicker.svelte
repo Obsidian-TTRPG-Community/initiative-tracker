@@ -2,7 +2,11 @@
     import type { Creature } from "src/utils/creature";
     import { tracker } from "src/tracker/stores/tracker";
     import MiniColourPicker from "src/ui/MiniColourPicker.svelte";
-    export let creature: Creature;
+    interface Props {
+        creature: Creature;
+    }
+
+    let { creature }: Props = $props();
 </script>
 
 <MiniColourPicker colour={creature.baseColor}

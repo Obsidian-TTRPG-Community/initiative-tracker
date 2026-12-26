@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import type InitiativeTracker from "src/main";
     import { setContext } from "svelte";
     import Controls from "./Controls.svelte";
@@ -12,7 +13,13 @@
     import { AddCreatureModal } from "./create/modal";
     import type { Creature } from "src/utils/creature";
 
-    export let plugin: InitiativeTracker;
+    interface Props {
+        onPlayerView?: () => void;
+        plugin: InitiativeTracker;
+    }
+
+    let { onPlayerView, plugin: initialPlugin }: Props = $props();
+    const plugin = untrack(() => initialPlugin);
     const { name, quickHealth, updateSession } = tracker;
     setContext("plugin", plugin);
 
@@ -26,21 +33,21 @@
         if (!plugin.startingEncounter) tracker.roll(plugin);
     }
 
-    let library: "save" | "load" | null = null;
+    let library: "save" | "load" | null = $state(null);
     const editOrAdd = (creature?: Creature) => new AddCreatureModal(plugin, creature).open();
 </script>
 
 <div class="obsidian-initiative-tracker">
-    <Controls on:save={() => library = 'save'} on:load={() => library = 'load'}
-        on:add-creatures={() => editOrAdd()} on:player-view on:open-map />
+    <Controls onSave={() => library = 'save'} onLoad={() => library = 'load'}
+        onAddCreatures={() => editOrAdd()} {onPlayerView}  />
     <Metadata />
-    <Table on:edit={(event) => editOrAdd(event.detail)}
-        on:open-combatant={(event) => plugin.openCombatant(event.detail.creature, event.detail.newLeaf)} />
+    <Table onEdit={(event) => editOrAdd(event)}
+        onOpenCombatant={(event) => plugin.openCombatant(event.creature, event.newLeaf)} />
     {#key $updateSession}<Updating />{/key}
     {#if $quickHealth}{#key $quickHealth}<QuickHealth session={$quickHealth} />{/key}{/if}
     {#if library}
         <EncounterLibrary mode={library} initialName={$name} getSnapshot={tracker.getEncounterState}
-            on:cancel={() => library = null} on:saved={(event) => { $name = event.detail; tracker.updateAndSave(); }}
+            onCancel={() => library = null} onSaved={(event) => { $name = event; tracker.updateAndSave(); }}
             showRecovery restore={(encounter) => plugin.switchBattle(encounter, true)} />
     {/if}
 </div>
