@@ -165,13 +165,14 @@
                 </tr>
             {/each}
         </tbody>
-    {:else}
-        <div class="no-creatures">
-            <p>Add a creature to get started!</p>
-            <small>Players may be created in settings.</small>
-        </div>
     {/if}
 </table>
+{#if !$ordered.length}
+    <div class="no-creatures">
+        <p>Add a creature to get started!</p>
+        <small>Players may be created in settings.</small>
+    </div>
+{/if}
 
 <style scoped>
     .no-creatures {

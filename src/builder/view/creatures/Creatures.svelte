@@ -192,22 +192,24 @@
     <div class="bestiary-scroll" role="region" aria-label="Bestiary results" tabindex="0">
     <table>
         <thead>
-            {#each $allHeaders as header (header.id)}
-                <th aria-sort={header.active ? ($sortDir ? 'ascending' : 'descending') : 'none'}>
-                    <button type="button" class="table-header"
-                        use:tooltip={header.field === "xp" ? "XP per creature. Click to sort by XP." : `Sort by ${header.text}`}
-                        on:click={() => table.sort(header)}>
-                        <span class="table-header-content">{header.text}</span>
-                        {#if header.active}
-                            {#if $sortDir}
-                                <div class="has-icon" use:sortUp />
-                            {:else}
-                                <div class="has-icon" use:sortDown />
+            <tr>
+                {#each $allHeaders as header (header.id)}
+                    <th aria-sort={header.active ? ($sortDir ? 'ascending' : 'descending') : 'none'}>
+                        <button type="button" class="table-header"
+                            use:tooltip={header.field === "xp" ? "XP per creature. Click to sort by XP." : `Sort by ${header.text}`}
+                            on:click={() => table.sort(header)}>
+                            <span class="table-header-content">{header.text}</span>
+                            {#if header.active}
+                                {#if $sortDir}
+                                    <div class="has-icon" use:sortUp />
+                                {:else}
+                                    <div class="has-icon" use:sortDown />
+                                {/if}
                             {/if}
-                        {/if}
-                    </button>
-                </th>
-            {/each}
+                        </button>
+                    </th>
+                {/each}
+            </tr>
         </thead>
         <tbody>
             {#each $filtered.slice((page - 1) * slice, page * slice) as creature}

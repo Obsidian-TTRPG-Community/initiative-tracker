@@ -37,8 +37,8 @@
     </div>
     {#if open}
         <div class="filters" transition:slide={{ easing: linear }}>
-            {#each $layout as layout}
-                <FilterContainer {layout} />
+            {#each $layout as item}
+                <FilterContainer layout={item} />
             {/each}
         </div>
     {/if}

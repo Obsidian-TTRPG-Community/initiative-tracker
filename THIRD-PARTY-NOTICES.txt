@@ -1,6 +1,6 @@
 Third-party artwork and components shipped with Initiative Tracker Community Edition.
 
-Svelte MultiSelect 10.3.0 (bestiary filter component)
+Svelte MultiSelect 11.5.1 (bestiary filter component)
 https://github.com/janosh/svelte-multiselect
 
 MIT License

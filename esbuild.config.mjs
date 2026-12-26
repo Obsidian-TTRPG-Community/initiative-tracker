@@ -46,7 +46,7 @@ const parameters = {
     plugins: [
         filterValidator,
         sveltePlugin({
-            compilerOptions: { css: "injected" },
+            compilerOptions: { css: "injected", compatibility: { componentApi: 4 } },
             preprocess: [
                 // Svelte preserves carriage returns in generated template text.
                 { markup: ({ content }) => ({ code: content.replaceAll("\r\n", "\n") }) },

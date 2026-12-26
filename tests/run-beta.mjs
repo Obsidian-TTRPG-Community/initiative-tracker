@@ -22,7 +22,7 @@ await build({
     plugins: [{ name: "obsidian-test-host", setup(builder) {
         builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: path.join(root, "tests/obsidian-stub.ts") }));
         builder.onResolve({ filter: /^src\/utils\/suggester$/ }, () => ({ path: path.join(root, "tests/suggester-stub.ts") }));
-    } }, filterValidator, sveltePlugin({ preprocess: sveltePreprocess(), compilerOptions: { css: "injected" }, filterWarnings: () => false })]
+    } }, filterValidator, sveltePlugin({ preprocess: sveltePreprocess(), compilerOptions: { css: "injected", compatibility: { componentApi: 4 } }, filterWarnings: () => false })]
 });
 const styles = await readFile(path.join(root, "styles.css"), "utf8");
 const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
@@ -245,6 +245,15 @@ try {
     await runAddInitiativeChecks(page, `http://127.0.0.1:${server.address().port}`, check);
     const { runAddHpChecks } = await import("./add-hp-checks.mjs");
     await runAddHpChecks(page, `http://127.0.0.1:${server.address().port}`, check);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?filter-control`);
+    const filterInput = page.getByPlaceholder("Type", { exact: true });
+    await filterInput.fill("drag");
+    await filterInput.press("ArrowDown");
+    await filterInput.press("Enter");
+    assert.deepEqual(JSON.parse(await page.locator("output").innerText()), ["dragon"]);
+    await page.getByTitle("Remove dragon", { exact: true }).click();
+    assert.deepEqual(JSON.parse(await page.locator("output").innerText()), []);
+    check("bestiary options bind a keyboard selection and clear it through the real control");
     assert.deepEqual(errors,[]); check("no browser runtime errors");
     console.log(`${checks} beta interaction checks passed. Screenshots: ${out}`);
 } catch (error) {

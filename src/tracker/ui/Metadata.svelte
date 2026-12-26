@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getContext } from "svelte/internal";
+    import { getContext } from "svelte";
     import { tracker } from "../stores/tracker";
     import Difficulty from "./Difficulty.svelte";
 

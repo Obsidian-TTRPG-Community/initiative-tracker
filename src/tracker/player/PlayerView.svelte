@@ -8,7 +8,7 @@
 
     import { tracker } from "../stores/tracker";
     import { formatCondition } from "src/utils/conditions";
-    const { state, ordered, data } = tracker;
+    const { state: inCombat, ordered, data } = tracker;
 
     const hpIcon = (node: HTMLElement) => {
         setIcon(node, HP);
@@ -62,15 +62,17 @@
 
 <table class="initiative-tracker-table" transition:fade>
     <thead class="tracker-table-header">
-        <th style="width:5%"><strong use:iniIcon /></th>
-        <th class="left" style="width:30%"><strong>Name</strong></th>
-        <th style="width:15%" class="center"><strong use:hpIcon /></th>
-        {#if showAC}<th class="center" style="width:12%"><strong aria-label="AC" use:acIcon /></th>{/if}
-        <th><strong> Statuses </strong></th>
+        <tr>
+            <th style="width:5%"><strong use:iniIcon /></th>
+            <th class="left" style="width:30%"><strong>Name</strong></th>
+            <th style="width:15%" class="center"><strong use:hpIcon /></th>
+            {#if showAC}<th class="center" style="width:12%"><strong aria-label="AC" use:acIcon /></th>{/if}
+            <th><strong> Statuses </strong></th>
+        </tr>
     </thead>
     <tbody>
         {#each activeAndVisible as creature (creature.id)}
-            <tr class:active={amIActive(creature) && $state}>
+            <tr class:active={amIActive(creature) && $inCombat}>
                 <td class="center">{creature.initiative}</td>
                 <td class='name' class:ally={creature.friendly}>
                     {#if ($data.showPlayerViewColours ?? true) && creature.baseColor}
@@ -89,7 +91,7 @@
                     class:center={true}
                     class={getHpStatus(creature.hp, creature.current_max).toLowerCase()}
                 >
-                    {#if showHP(creature, $data, $state)}
+                    {#if showHP(creature, $data, $inCombat)}
                         <div class="center">{@html creature.hpDisplay}</div>
                     {:else}
                         <span>{getHpStatus(creature.hp, creature.current_max)}</span>

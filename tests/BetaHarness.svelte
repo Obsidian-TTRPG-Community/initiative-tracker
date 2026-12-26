@@ -28,6 +28,7 @@
     import { expandEncounterCreatures } from "../src/encounter/encounter-creatures";
     import { EncounterSuggester } from "../src/encounter/editor-suggestor";
     import { createFilterStore } from "../src/builder/stores/filter/filter";
+    import Options from "../src/builder/view/filters/customs/Options.svelte";
     import { createTable } from "../src/builder/stores/table/table";
     import BestiaryCreature from "../src/builder/view/creatures/Creature.svelte";
     import { SyncedSettings } from "../src/settings/synced-settings";
@@ -107,6 +108,15 @@
     (window as any).fixture = { tracker, first, second, plugin, log, get, recentColours,
         dnd55DifficultyScale, systemDifficultyScale, getRpgSystem, setDifficultyScenario, Creature, sharesInitiative, SyncedSettings, EncounterSuggester, equivalent };
     const builderMode = new URLSearchParams(location.search).has("builder");
+    const filterMode = new URLSearchParams(location.search).has("filter-control");
+    function typeFilter() {
+        const source = createTable(plugin, [
+            { name: "Scout", type: "beast" }, { name: "Drake", type: "dragon" }
+        ]);
+        const filters = createFilterStore(source.creatures, plugin);
+        return get(filters.filters).get("ID_DEFAULT_TYPE_FILTER");
+    }
+    const typeChoice = filterMode ? typeFilter() : null;
     const trackerDrawer = new URLSearchParams(location.search).has("tracker-drawer");
     const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
     if (builderMode) {
@@ -134,7 +144,10 @@
 </script>
 
 <main class="obsidian-initiative-tracker">
-    {#if builderMode}
+    {#if filterMode}
+        <Options filter={typeChoice} />
+        <output>{JSON.stringify($typeChoice)}</output>
+    {:else if builderMode}
         <div class="builder-fixture initiative-tracker encounter-builder markdown-rendered">
             <h2>Encounter Builder Beta</h2>
             <BuilderLayout>
