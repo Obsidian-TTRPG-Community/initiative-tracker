@@ -68,7 +68,7 @@
     };
 
     const add = async () => {
-        if (!plugin.view) {
+        if (!plugin.view && !plugin.combatLeaf) {
             await plugin.addTrackerView();
         }
         const creatures = expandEncounterCreatures(creatureMap);

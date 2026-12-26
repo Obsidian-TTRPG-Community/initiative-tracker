@@ -260,6 +260,37 @@ async function controls(page, phone, url, check) {
     await button(page.locator(".note"), "Start Encounter").click();
     assert.deepEqual(await page.evaluate(() => fixture.tracker.getOrderedCreatures().map(c => c.name)), ["Goblin", "Goblin"]);
     check("block, table and inline note components render and the note starts both copies");
+    await page.evaluate(() => {
+        const {plugin} = fixture;
+        plugin.view = undefined;
+        plugin.combatLeaf = {};
+        plugin.classicOpens = 0;
+        plugin.addTrackerView = () => plugin.classicOpens++;
+    });
+    for (const view of [".note", ".note-table", ".note-line"]) {
+        await button(page.locator(view), "Add to Encounter").click();
+    }
+    assert.deepEqual(await page.evaluate(() => [fixture.plugin.classicOpens, fixture.tracker.getOrderedCreatures().length]), [0, 8]);
+    await page.evaluate(() => fixture.plugin.combatLeaf = undefined);
+    await button(page.locator(".note"), "Add to Encounter").click();
+    assert.equal(await page.evaluate(() => fixture.plugin.classicOpens), 1);
+    check("all three note Add controls reuse a GM destination and retain the classic fallback");
+    const players = await page.evaluate(() => {
+        const {plugin, tracker, Creature} = fixture;
+        plugin.getPlayersForParty = () => [new Creature({name:"Default", player:true})];
+        function run(ready, saved, explicit) {
+            tracker.set([]);
+            plugin.data.state = saved;
+            plugin.trackerInitialised = ready;
+            plugin.api.newEncounter({name:"API", state:false, round:1, logFile:null,
+                creatures: explicit ? [{name:"Explicit", player:true}] : []});
+            return tracker.getOrderedCreatures().map(row => row.name);
+        }
+        return [run(false, null), run(false, {creatures: [{name:"Saved",player:true,id:"pc",initiative:7,status:[]}]}),
+            run(true, null), run(true, null, true)];
+    });
+    assert.deepEqual(players, [["Default"], ["Saved"], [], ["Explicit"]]);
+    check("API distinguishes cold default and saved parties from an initialised empty GM roster");
 }
 
 async function pointerDrag(page, url, check) {

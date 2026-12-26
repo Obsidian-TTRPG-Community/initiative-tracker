@@ -477,6 +477,13 @@ function createTracker() {
         return creatures;
     }
 
+    function healthChange(creature: Creature, hp: number): LoggedCreatureUpdate {
+        return { creature, change: { hp }, message: {
+            name: creature.getName(), hp, temp: false, max: false,
+            status: null, remove_status: null, saved: false, ac: null, ac_add: false
+        } };
+    }
+
     return {
         subscribe,
         set,
@@ -518,10 +525,15 @@ function createTracker() {
             const { creature } = session;
             const hp = heal ? amount : -amount;
             quickHealth.set(null);
-            applyLoggedUpdates({ creature, change: { hp }, message: {
-                name: creature.getName(), hp, temp: false, max: false,
-                status: null, remove_status: null, saved: false, ac: null, ac_add: false
-            } });
+            applyLoggedUpdates(healthChange(creature, hp));
+            return true;
+        },
+        applyCombatDamage: (targets: Creature[], amount: number) => {
+            const roster = get(creatures);
+            if (!targets.length || new Set(targets).size !== targets.length ||
+                !targets.every(row => roster.includes(row)) ||
+                !Number.isSafeInteger(amount) || amount <= 0) return false;
+            applyLoggedUpdates(...targets.map(row => healthChange(row, -amount)));
             return true;
         },
         dragEnabled,
@@ -926,6 +938,8 @@ function createTracker() {
             }
             setNumbers(next);
 
+            // A new battle can retain player objects from the previous one.
+            plugin.combat?.resetBattle();
             quickHealth.set(null);
             updating.set(new Map());
             updateTarget.set(null);

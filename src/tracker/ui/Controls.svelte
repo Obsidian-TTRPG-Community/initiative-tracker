@@ -283,6 +283,7 @@
         {#if desktop}
             <button aria-label={"Open player view"} type="button" {@attach fromAction(icon, () => (PLAYER_VIEW_ICON))} {@attach fromAction(tooltip, () => ({text:"Open player view",label:"Open player view"}))} onclick={() => onPlayerView?.()}></button>
         {/if}
+        <button type="button" aria-label="Open GM combat tab" {@attach fromAction(icon, () => "swords")} onclick={() => void plugin.showCombat()}></button>
         <button aria-label={"More tracker actions"} type="button" {@attach fromAction(icon, () => ("ellipsis-vertical"))} {@attach fromAction(tooltip, () => ({text:"More tracker actions",label:"More tracker actions"}))} onclick={open}></button>
     </div>
 </div>

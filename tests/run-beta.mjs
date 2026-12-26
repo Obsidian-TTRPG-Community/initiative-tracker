@@ -10,6 +10,7 @@ import { runCommunityChecks } from "./community-checks.mjs";
 import { runNextBuildChecks } from "./next-build-checks.mjs";
 import { runBuilderChecks } from "./builder-checks.mjs";
 import { runMigrationChecks } from "./migration-checks.mjs";
+import { runCombatChecks } from "./combat-checks.mjs";
 import { runUatChecks } from "./uat-checks.mjs";
 import { runEncounterPersistenceChecks } from "./encounter-persistence-checks.mjs";
 import { filterValidator } from "../scripts/filter-validator.mjs";
@@ -306,6 +307,7 @@ try {
     assert.equal(await status.count(), 0);
     check("adding, adjusting and removing a condition updates its mounted combatant");
     await runMigrationChecks(page, browser, `http://127.0.0.1:${server.address().port}`, check);
+    await runCombatChecks(page, "http://127.0.0.1:" + server.address().port, check, out);
     assert.deepEqual(errors,[]); check("no browser runtime errors");
     console.log(`${checks} beta interaction checks passed. Screenshots: ${out}`);
 } catch (error) {

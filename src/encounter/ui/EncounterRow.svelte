@@ -103,10 +103,9 @@
     };
 
     const add = async (evt: MouseEvent) => {
-        if (!plugin.view) {
+        if (!plugin.view && !plugin.combatLeaf) {
             await plugin.addTrackerView();
         }
-        const view = plugin.view;
         const creatures = expandEncounterCreatures(creatureMap);
         tracker.add(plugin, rollHP, ...creatures);
     };

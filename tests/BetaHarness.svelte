@@ -1,4 +1,7 @@
 <script lang="ts">
+    import Combat from "../src/tracker/ui/Combat.svelte";
+    import { API } from "../src/api/api";
+    import { CombatSession } from "../src/tracker/stores/combat";
     import { preventDefault } from 'svelte/legacy';
 
     import AddCombatant from "../src/tracker/ui/create/AddCombatant.svelte";
@@ -132,6 +135,10 @@
     const editMode = new URLSearchParams(location.search).has("edit");
     let editing = $state(true);
     const noteMode = new URLSearchParams(location.search).has("notes");
+    if (noteMode) {
+        plugin.register = () => {};
+        plugin.api = new API(plugin);
+    }
     const note = { name: "Forest", players: [], playerLevels: [3], hide: [], creatures: new Map([[first, 2]]) };
     const catalogueGoblin = { name: "Goblin", hp: 30, ac: 14, cr: "1/4", xp: 50 };
     if (builderMode) {
@@ -157,8 +164,41 @@
     setContext("table", table);
     if (realTable && table) setContext("filters", createFilterStore(table.creatures, plugin));
     if (builderMode) Object.assign((window as any).fixture, { table, createTable, createFilterStore });
+    const combat = new URLSearchParams(location.search).has("combat");
+    let dock = $state(false);
+    if (combat) {
+        plugin.combat = new CombatSession();
+        plugin.combat.watch();
+        plugin.showCombat = (compact = false) => dock = compact;
+        plugin.combatNote = (row: Creature) => row.path ? { path: row.path } : null;
+        plugin.combatPortrait = () => undefined;
+        plugin.attachCombatantDetails = (row: Creature, node: HTMLElement) => {
+            for (const title of ["Actions", "Bonus actions", "Reactions", "Legendary actions"]) {
+                const heading = document.createElement("h3");
+                heading.textContent = row.name + " · " + title;
+                const text = document.createElement("p");
+                text.textContent = "When the bell tolls, each guard steps towards the doorway. ".repeat(16);
+                node.append(heading, text);
+            }
+            return () => node.replaceChildren();
+        };
+        const actors = ["Vesper", "Guard Red", "Mira", "Guard Blue", "Aria", "Borin", "Ashwing", "Keeper", "Scout", "Gatekeeper"].map((name, i) =>
+            new Creature({ name, hp: 28, ac: i === 2 ? 0 : 15, player: i === 2, level: 3, xp: 50,
+                path: !i ? "Bell.md" : undefined, baseColor: i === 1 ? "#ff6666" : i === 3 ? "#3082ec" : undefined }, 19 - i * 2));
+        actors[0].active = true;
+        actors[3].temp = 2;
+        tracker.name.set("The Hollow Bell");
+        tracker.set(actors);
+        tracker.setState(true);
+        plugin.writes = 0;
+        plugin.app.workspace.trigger = (key: string) => { if (key === "initiative-tracker:save-state") plugin.writes++; };
+        log.length = 0;
+    }
 </script>
 
+{#if combat}
+    {#key dock}<div class="test-combat" style:width={dock ? "min(410px, 100vw)" : "100vw"}><Combat {plugin} {dock} /></div>{/key}
+{:else}
 <main class="obsidian-initiative-tracker">
     {#if editMode}
         {#if editing}<Creator {plugin} creature={first} isEditing onClose={() => editing = false} />{/if}
@@ -212,5 +252,9 @@
     {#if showPlayer}<div class="test-player"><PlayerView /></div>{/if}
     {/if}
 </main>
+{/if}
 
-<style>.bestiary-test-scroll { overflow-x: auto; margin-top: 1rem; }</style>
+<style>
+    .bestiary-test-scroll { overflow-x: auto; margin-top: 1rem; }
+    .test-combat { position:fixed; inset:0 0 0 auto; }
+</style>
